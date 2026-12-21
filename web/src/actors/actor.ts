@@ -12,21 +12,35 @@ const MOVEMENTS: Movement[] = ['run', 'speed', 'grapple'];
 export class Actor {
   hp: number;
   maxHp: number;
-  power = 100;
+  /** Damage multiplier (roster `power`; story foes carry the difficulty ramp here). */
+  power: number;
+  /** Special-move meter, 0..100. */
+  energy = 100;
   dead = false;
   boss = false;
   stunT = 0;
+  blocking = false;
+  /** Damage taken since the last stagger. */
+  staggerAcc = 0;
   readonly flags = new Set<string>();
   readonly ctrl: Controller;
 
   constructor(readonly id: string, readonly def: CharacterDef, world: CollisionWorld, public side: Side = def.side, parkour = true) {
     this.maxHp = def.health;
     this.hp = def.health;
+    this.power = def.power ?? 1;
     const movement = (MOVEMENTS as string[]).includes(def.movement) ? (def.movement as Movement) : 'run';
     this.ctrl = new Controller(world, movement, def.speed || 1, parkour && side !== 'civilian');
   }
 
   get pos(): V3 { return this.ctrl.pos; }
+
+  get invulnerable(): boolean { return this.ctrl.invulnT > 0 || this.flags.has('invuln'); }
+
+  isHostileTo(o: Actor): boolean {
+    if (o === this || this.side === 'civilian' || o.side === 'civilian') return false;
+    return this.side !== o.side;
+  }
 
   /** A boss has `mult` times the health. */
   makeBoss(mult: number): void {
