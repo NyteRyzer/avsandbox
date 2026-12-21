@@ -3,7 +3,7 @@
 import * as pc from 'playcanvas';
 import { parseGlb, type Gltf } from './gltf';
 import { Skeleton, Retargeter, clipFrom, sampleClip, HIPS, type Clip, type Pose } from './skeleton';
-import { projectionLayout, type UvLayout } from './uvlayout';
+import { projectionLayout, type BodyPrimitive, type UvLayout } from './uvlayout';
 
 export type BodyKind = 'male' | 'female' | 'soldier';
 export type BoneScales = Record<string, number>;
@@ -22,7 +22,8 @@ export function buildFor(look: { build?: string; scale?: number }): { body: Body
   const scale = look.scale ?? 1;
   switch (look.build) {
     case 'female':
-      return { body: 'female', scales: {}, scale };
+      // The base body, slimmer: Michelle's cartoon head and hair buns don't dress well.
+      return { body: 'male', scales: { ...both('Shoulder', 0.9), [M + 'Neck']: 0.93 }, scale: scale * 0.95 };
     case 'bulky':
       return { body: 'male', scales: { ...both('Shoulder', 1.15), [M + 'Spine1']: 1.15, [M + 'Spine2']: 1.15 }, scale };
     case 'armored':
@@ -57,6 +58,9 @@ export interface BodyTemplate {
   facingYaw: number;
 }
 
+/** A body mesh instance, tagged with the layout primitive it was built from. */
+export type BodyMeshInstance = pc.MeshInstance & { primMaterial?: string; prim?: BodyPrimitive; renderEntity?: pc.Entity };
+
 export interface BodyInstance {
   entity: pc.Entity;
   model: pc.Entity;
@@ -67,7 +71,7 @@ export interface BodyInstance {
 }
 
 let sourceClips: Promise<{ skeleton: Skeleton; clips: Map<LocoClip, Clip> }> | null = null;
-const templates = new Map<BodyKind, Promise<BodyTemplate>>();
+const templates = new Map<string, Promise<BodyTemplate>>();
 
 async function fetchGlb(url: string): Promise<Gltf> {
   const res = await fetch(url);
@@ -91,10 +95,15 @@ function loadContainer(app: pc.Application, url: string): Promise<pc.Asset> {
 }
 
 export function loadBody(app: pc.Application, kind: BodyKind): Promise<BodyTemplate> {
-  let p = templates.get(kind);
+  return loadBodyUrl(app, BODY_FILES[kind], kind);
+}
+
+/** Loads any Mixamo-rigged glb as a body (the base bodies, or a drop-in character model). */
+export function loadBodyUrl(app: pc.Application, url: string, kind: BodyKind): Promise<BodyTemplate> {
+  let p = templates.get(url);
   if (!p) {
     p = (async () => {
-      const [gltf, asset, src] = await Promise.all([fetchGlb(BODY_FILES[kind]), loadContainer(app, BODY_FILES[kind]), locomotionClips()]);
+      const [gltf, asset, src] = await Promise.all([fetchGlb(url), loadContainer(app, url), locomotionClips()]);
       const skeleton = new Skeleton(gltf);
       const head = skeleton.restWorld[skeleton.index.get('mixamorig:Head')!].getTranslation().y;
       const detail = new Map<string, pc.Texture | null>();
@@ -108,7 +117,7 @@ export function loadBody(app: pc.Application, kind: BodyKind): Promise<BodyTempl
         detail, restHeight: head / 0.885, facingYaw: facingYaw(skeleton),
       };
     })();
-    templates.set(kind, p);
+    templates.set(url, p);
   }
   return p;
 }
@@ -155,6 +164,8 @@ export function instantiate(app: pc.Application, tpl: BodyTemplate, scales: Bone
       mi.mesh = mesh;
       mi.node.name = name;
       (mi as pc.MeshInstance & { primMaterial?: string }).primMaterial = prim.material;
+      (mi as BodyMeshInstance).prim = prim;
+      (mi as BodyMeshInstance).renderEntity = r.entity;
       meshInstances.push(mi);
     });
   });

@@ -1,18 +1,19 @@
 // The play session: the city, its collision world, the player and the camera,
 // driven by the fixed-step loop. With ?test=1 it exposes window.__cc so the
 // browser checks can drive and read the game without rendering every step.
-import * as pc from 'playcanvas';
+import type * as pc from 'playcanvas';
 import { Loop } from './core/loop';
 import { Input, type Action } from './core/input';
 import { Save, type SaveData } from './core/save';
 import { Bus } from './core/events';
-import { getCharacter } from './core/roster';
+import { getCharacter, type CharacterDef } from './core/roster';
 import { generateStarCity, landmark, type CityLayout, type V3 } from './world/layout';
 import { CollisionWorld, boxesFromLayout } from './world/collision';
 import { buildCity, type CityView } from './world/cityView';
 import { setupAtmosphere, type Atmosphere } from './world/atmosphere';
 import { Actor } from './actors/actor';
 import { CameraRig } from './actors/camera';
+import { ActorView } from './actors/actorView';
 import type { ControllerEvent } from './actors/controller';
 
 export type GameEvents = {
@@ -49,7 +50,9 @@ export class Game {
   player!: Actor;
   actors: Actor[] = [];
 
-  private playerEntity: pc.Entity | null = null;
+  readonly views = new Map<Actor, ActorView>();
+  /** When set, the camera is placed by hand (debug views) instead of following the player. */
+  freeCamera = false;
   private prevPos: V3 = { x: 0, y: 0, z: 0 };
   private releases: { action: Action; t: number }[] = [];
   private logicTime = 0;
@@ -77,22 +80,30 @@ export class Game {
   }
 
   spawnPlayer(id: string, pos: V3): Actor {
-    if (this.player) this.actors = this.actors.filter((a) => a !== this.player);
-    this.player = new Actor(id, getCharacter(id), this.world, 'hero');
-    this.actors.push(this.player);
+    if (this.player) this.despawn(this.player);
+    this.player = this.spawnActor(getCharacter(id), pos, 'hero');
     this.teleport(pos);
-    if (!this.playerEntity) {
-      // A placeholder body until the rigged characters arrive.
-      const e = new pc.Entity('player');
-      const mat = new pc.StandardMaterial();
-      mat.diffuse = new pc.Color(0.16, 0.42, 0.2);
-      mat.update();
-      e.addComponent('render', { type: 'capsule', material: mat, castShadows: true });
-      e.setLocalScale(0.8, 0.9, 0.8);
-      this.app.root.addChild(e);
-      this.playerEntity = e;
-    }
     return this.player;
+  }
+
+  /** Adds an actor with its visible body. */
+  spawnActor(def: CharacterDef, pos: V3, side: Actor['side'] = def.side): Actor {
+    const a = new Actor(def.id, def, this.world, side);
+    a.ctrl.pos = { ...pos };
+    this.actors.push(a);
+    this.views.set(a, new ActorView(this.app, a));
+    return a;
+  }
+
+  despawn(a: Actor): void {
+    this.views.get(a)?.destroy();
+    this.views.delete(a);
+    this.actors = this.actors.filter((x) => x !== a);
+  }
+
+  /** Resolves once every current actor's body has loaded. */
+  whenLoaded(): Promise<void> {
+    return Promise.all([...this.views.values()].map((v) => v.ready)).then(() => undefined);
   }
 
   teleport(pos: V3): void {
@@ -132,6 +143,7 @@ export class Game {
       });
       for (const e of events) {
         if (e === 'respawn') { this.prevPos = { ...p.pos }; this.snapCamera = true; }
+        this.views.get(p)?.onEvent(e);
         this.bus.emit('controller', { actor: p, event: e });
       }
     }
@@ -144,11 +156,9 @@ export class Game {
     if (!this.player) return;
     const a = this.prevPos, b = this.player.pos;
     const pos = { x: a.x + (b.x - a.x) * alpha, y: a.y + (b.y - a.y) * alpha, z: a.z + (b.z - a.z) * alpha };
-    if (this.playerEntity) {
-      this.playerEntity.setPosition(pos.x, pos.y + 0.9, pos.z);
-      this.playerEntity.setEulerAngles(0, (this.player.ctrl.yaw * 180) / Math.PI, 0);
-    }
-    this.camera.follow(pos, dt, this.snapCamera);
+    const animDt = this.loop.paused ? 0 : dt * this.loop.timeScale;
+    for (const [actor, view] of this.views) view.update(animDt, actor === this.player ? pos : actor.pos);
+    if (!this.freeCamera) this.camera.follow(pos, dt, this.snapCamera);
     this.snapCamera = false;
     const camPos = this.camera.entity.getPosition();
     this.atmosphere.update(dt, camPos);

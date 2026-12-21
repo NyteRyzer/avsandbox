@@ -32,7 +32,12 @@ describe('buildFor maps builds', () => {
     expect(b.body).toBe('soldier');
     expect(b.scales['mixamorig:LeftShoulder']).toBeCloseTo(1.08);
   });
-  test('black canary is female', () => expect(buildFor(getCharacter('black_canary').look).body).toBe('female'));
+  test('black canary is a female build on the base body', () => {
+    const b = buildFor(getCharacter('black_canary').look);
+    expect(b.body).toBe('male');
+    expect(b.scales['mixamorig:LeftShoulder']).toBeLessThan(1);
+    expect(b.scale).toBeLessThan(1);
+  });
   test('a missing build is male', () => {
     const b = buildFor(getCharacter('green_arrow').look);
     expect(b.body).toBe('male');

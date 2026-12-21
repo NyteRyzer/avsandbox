@@ -115,6 +115,36 @@ export class MeshBuilder {
     }
   }
 
+  /** A tapered tube from `a` to `b` (radii r0 at a, r1 at b), open-ended unless `cap`. */
+  tube(a: P, b: P, r0: number, r1: number, color: RGBA, n = 6, cap = false): void {
+    const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+    const l = Math.hypot(d.x, d.y, d.z) || 1;
+    const ax = { x: d.x / l, y: d.y / l, z: d.z / l };
+    const ref = Math.abs(ax.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
+    const cr = (p: P, q: P): P => ({ x: p.y * q.z - p.z * q.y, y: p.z * q.x - p.x * q.z, z: p.x * q.y - p.y * q.x });
+    let u = cr(ax, ref); const ul = Math.hypot(u.x, u.y, u.z); u = { x: u.x / ul, y: u.y / ul, z: u.z / ul };
+    const v = cr(ax, u);
+    const ring = (c: P, r: number, ang: number): P => ({
+      x: c.x + (u.x * Math.cos(ang) + v.x * Math.sin(ang)) * r,
+      y: c.y + (u.y * Math.cos(ang) + v.y * Math.sin(ang)) * r,
+      z: c.z + (u.z * Math.cos(ang) + v.z * Math.sin(ang)) * r,
+    });
+    for (let k = 0; k < n; k++) {
+      const a0 = (k / n) * Math.PI * 2, a1 = ((k + 1) / n) * Math.PI * 2, am = (a0 + a1) / 2;
+      const nm = { x: u.x * Math.cos(am) + v.x * Math.sin(am), y: u.y * Math.cos(am) + v.y * Math.sin(am), z: u.z * Math.cos(am) + v.z * Math.sin(am) };
+      this.quad(ring(a, r0, a0), ring(a, r0, a1), ring(b, r1, a1), ring(b, r1, a0), nm, [[0, 0], [1, 0], [1, 1], [0, 1]], color);
+      if (cap) {
+        for (const [c, r, s] of [[a, r0, -1], [b, r1, 1]] as [P, number, number][]) {
+          if (r <= 0) continue;
+          const base = this.pos.length / 3;
+          const pts = s > 0 ? [c, ring(c, r, a0), ring(c, r, a1)] : [c, ring(c, r, a1), ring(c, r, a0)];
+          for (const q of pts) { this.pos.push(q.x, q.y, q.z); this.nor.push(ax.x * s, ax.y * s, ax.z * s); this.uv.push(0, 0); this.col.push(...color); }
+          this.idx.push(base, base + 1, base + 2);
+        }
+      }
+    }
+  }
+
   /** Rotates (about +Y) and moves every vertex added since `start` (a pos index). */
   transformFrom(start: number, t: P, rotY: number): void {
     const cs = Math.cos(rotY), sn = Math.sin(rotY);

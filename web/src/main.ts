@@ -75,6 +75,7 @@ if (canvas) {
   if (params.get('view') === 'city') void import('./debug/city').then((m) => m.cityView(app, params.has('test')));
   else if (params.get('view') === 'bodies') void import('./debug/bodies').then((m) => m.bodiesView(app));
   else if (params.get('view') === 'box') spinningBox(app);
+  else if (params.get('view') === 'lineup') void import('./debug/lineup').then((m) => m.lineupView(app, canvas));
   else {
     const [mode, hero] = (params.get('autostart') ?? 'sandbox:green_arrow').split(':');
     void import('./game').then(({ Game }) => {

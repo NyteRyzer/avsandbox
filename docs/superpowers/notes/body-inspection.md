@@ -51,3 +51,9 @@ mesh vanguard_visor: 109 verts, local height 5.831, material Vanguard_VisorMat, 
 - **Soldier is a sci-fi armoured trooper.** It suits `armored` (Spartan), not general male characters.
 
 If dressing can't overcome these, the spec's fallback applies per build: a procedural skinned body on the same skeleton.
+
+## Task 8 outcome
+
+- **Female builds now use the Xbot body** with narrower shoulders (0.9), a smaller head (Neck 0.93) and 0.95 height. Michelle's oversized cartoon head and hair buns didn't dress acceptably: trimming the buns left holes, and the hood shell copied them back. Michelle stays in `public/models/bodies/` but no build uses it.
+- Jackets, hoods, helmets and armour are **shells**: copies of the body's own triangles, pushed out along their normals and skinned to the same bones. They hide Xbot's ring joints on the torso and arms.
+- Bows and pistols follow the hand but stay upright. The quiver, hair, glowing eyes and wings are parented to bones.

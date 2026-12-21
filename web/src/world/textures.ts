@@ -4,16 +4,23 @@
 
 export interface TexSet { albedo: HTMLCanvasElement; normal?: HTMLCanvasElement; emissive?: HTMLCanvasElement; gloss?: HTMLCanvasElement }
 
-export function makeCanvas(w: number, h: number): HTMLCanvasElement {
+let factory = (w: number, h: number): HTMLCanvasElement => {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   return c;
+};
+
+/** Swaps how canvases are made (Node tests use @napi-rs/canvas). */
+export function setCanvasFactory(f: (w: number, h: number) => HTMLCanvasElement): void { factory = f; }
+
+export function makeCanvas(w: number, h: number): HTMLCanvasElement {
+  return factory(w, h);
 }
 
 // --- noise ------------------------------------------------------------------
 
-function hash(x: number, y: number, seed: number): number {
+export function hash(x: number, y: number, seed: number): number {
   let h = (x * 374761393 + y * 668265263 + seed * 982451653) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
@@ -31,7 +38,7 @@ function vnoise(u: number, v: number, period: number, seed: number): number {
   return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
 }
 
-function fbm(u: number, v: number, base: number, seed: number, oct = 4): number {
+export function fbm(u: number, v: number, base: number, seed: number, oct = 4): number {
   let s = 0, amp = 0.5, tot = 0, per = base;
   for (let o = 0; o < oct; o++) { s += vnoise(u, v, per, seed + o) * amp; tot += amp; amp *= 0.5; per *= 2; }
   return s / tot;
@@ -41,7 +48,7 @@ type RGB = [number, number, number];
 const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 
 /** Normal map (tangent space, OpenGL convention) from a height field. */
-function normalFrom(height: Float32Array, w: number, h: number, strength: number): HTMLCanvasElement {
+export function normalFrom(height: Float32Array, w: number, h: number, strength: number): HTMLCanvasElement {
   const c = makeCanvas(w, h);
   const g = c.getContext('2d')!;
   const img = g.createImageData(w, h);

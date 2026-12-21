@@ -24,7 +24,8 @@ export interface CityView {
   setNight(f: number): void;
 }
 
-function tex(app: pc.Application, c: HTMLCanvasElement, srgb = true, repeat = true): pc.Texture {
+/** A texture from a canvas (sRGB for colour, linear for normal and gloss maps). */
+export function canvasTexture(app: pc.Application, c: HTMLCanvasElement, srgb = true, repeat = true): pc.Texture {
   const t = new pc.Texture(app.graphicsDevice, {
     width: c.width, height: c.height, format: srgb ? pc.PIXELFORMAT_SRGBA8 : pc.PIXELFORMAT_RGBA8, mipmaps: true,
     addressU: repeat ? pc.ADDRESS_REPEAT : pc.ADDRESS_CLAMP_TO_EDGE, addressV: repeat ? pc.ADDRESS_REPEAT : pc.ADDRESS_CLAMP_TO_EDGE,
@@ -37,10 +38,10 @@ function tex(app: pc.Application, c: HTMLCanvasElement, srgb = true, repeat = tr
 function mat(app: pc.Application, set: T.TexSet | null, o: { vc?: boolean; gloss?: number; metal?: number; emissive?: number; diffuse?: string; bump?: number } = {}): pc.StandardMaterial {
   const m = new pc.StandardMaterial();
   if (set) {
-    m.diffuseMap = tex(app, set.albedo);
-    if (set.normal) { m.normalMap = tex(app, set.normal, false); m.bumpiness = o.bump ?? 1; }
-    if (set.emissive) { m.emissiveMap = tex(app, set.emissive); m.emissive = new pc.Color(1, 1, 1); m.emissiveIntensity = o.emissive ?? 0; }
-    if (set.gloss) { m.glossMap = tex(app, set.gloss, false); }
+    m.diffuseMap = canvasTexture(app, set.albedo);
+    if (set.normal) { m.normalMap = canvasTexture(app, set.normal, false); m.bumpiness = o.bump ?? 1; }
+    if (set.emissive) { m.emissiveMap = canvasTexture(app, set.emissive); m.emissive = new pc.Color(1, 1, 1); m.emissiveIntensity = o.emissive ?? 0; }
+    if (set.gloss) { m.glossMap = canvasTexture(app, set.gloss, false); }
   }
   if (o.diffuse) m.diffuse = new pc.Color().fromString(o.diffuse);
   if (o.vc) { m.diffuseVertexColor = true; m.diffuseVertexColorChannel = 'rgb'; }
@@ -330,7 +331,7 @@ export function buildCity(app: pc.Application, city: CityLayout): CityView {
   const sea = new pc.StandardMaterial();
   const ws = T.water(17);
   sea.diffuse = new pc.Color(0.08, 0.13, 0.17);
-  sea.normalMap = tex(app, ws.normal!, false);
+  sea.normalMap = canvasTexture(app, ws.normal!, false);
   sea.bumpiness = 0.6;
   sea.gloss = 0.86;
   sea.metalness = 0.2;
@@ -376,7 +377,7 @@ export function buildCity(app: pc.Application, city: CityLayout): CityView {
   const labels: pc.Entity[] = [];
   for (const l of city.labels) {
     const m = new pc.StandardMaterial();
-    const t = tex(app, T.labelCanvas(l.text, l.color.slice(0, 7)), true, false);
+    const t = canvasTexture(app, T.labelCanvas(l.text, l.color.slice(0, 7)), true, false);
     m.emissiveMap = t;
     m.emissive = new pc.Color(1, 1, 1);
     m.opacityMap = t;
