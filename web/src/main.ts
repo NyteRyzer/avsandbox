@@ -72,7 +72,8 @@ const canvas = document.getElementById('app') as HTMLCanvasElement | null;
 if (canvas) {
   const app = boot(canvas);
   const params = new URLSearchParams(location.search);
-  spinningBox(app);
+  if (params.get('view') === 'bodies') void import('./debug/bodies').then((m) => m.bodiesView(app));
+  else spinningBox(app);
   if (params.has('probe') || import.meta.env.VITE_PROBE) probe(canvas, app);
   app.start();
   window.__booted = true;

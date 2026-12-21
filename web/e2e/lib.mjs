@@ -10,7 +10,7 @@ export const OUT = new URL('./out/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 
 export async function serve(port = 4173) {
-  const proc = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort'], {
+  const proc = spawn(process.execPath, [new URL('../node_modules/vite/bin/vite.js', import.meta.url).pathname, 'preview', '--port', String(port), '--strictPort'], {
     cwd: new URL('..', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'pipe'],
   });
   await new Promise((resolve, reject) => {
@@ -18,7 +18,7 @@ export async function serve(port = 4173) {
     proc.stdout.on('data', (d) => { if (String(d).includes('http')) { clearTimeout(t); resolve(); } });
     proc.on('exit', (c) => reject(new Error('vite preview exited ' + c)));
   });
-  return { url: `http://localhost:${port}/`, stop: () => proc.kill() };
+  return { url: `http://localhost:${port}/`, stop: () => { proc.kill(); } };
 }
 
 export async function open(url, { width = 1280, height = 720 } = {}) {
