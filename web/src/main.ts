@@ -68,6 +68,8 @@ function probe(canvas: HTMLCanvasElement, app: pc.Application): void {
   show();
 }
 
+import './ui/styles.css';
+
 const canvas = document.getElementById('app') as HTMLCanvasElement | null;
 if (canvas) {
   const app = boot(canvas);
@@ -77,12 +79,7 @@ if (canvas) {
   else if (params.get('view') === 'box') spinningBox(app);
   else if (params.get('view') === 'lineup') void import('./debug/lineup').then((m) => m.lineupView(app, canvas));
   else {
-    const [mode, hero] = (params.get('autostart') ?? 'sandbox:green_arrow').split(':');
-    void import('./game').then(({ Game }) => {
-      const game = new Game(app, canvas, { test: params.has('test'), post: !params.has('nopost') });
-      if (params.has('test')) (window as unknown as { __game: unknown }).__game = game;
-      game.start(mode === 'story' ? 'story' : 'sandbox', hero || 'green_arrow');
-    });
+    void import('./shell').then(({ runShell }) => runShell(app, canvas, params));
   }
   if (params.has('probe') || import.meta.env.VITE_PROBE) probe(canvas, app);
   app.start();

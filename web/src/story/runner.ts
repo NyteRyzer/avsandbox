@@ -72,6 +72,20 @@ export class StoryRunner {
 
   dispose(): void { this.unsub(); }
 
+  /** Back to the start of the current mission (the pause menu's Restart Mission). */
+  restart(): void {
+    const h = this.host;
+    h.qte.cancel();
+    h.bossFight.reset();
+    this.cleanup();
+    this.stepIndex = 0;
+    this.begun = -1;
+    this.clearT = 0;
+    this.persist();
+    const start = landmark(h.layout, 'Star City Downtown');
+    if (start && h.player && !h.player.dead) h.teleport(start.pos);
+  }
+
   get storyOn(): boolean { return this.host.save.data.mode === 'story'; }
   get complete(): boolean { return this.chapter >= MISSIONS.length; }
   get ko(): boolean { return this.koT >= 0; }

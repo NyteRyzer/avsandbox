@@ -1,0 +1,33 @@
+/* Menus: title, character select, pause and controls. */
+.cc-menu { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  font-family: 'Oswald', 'Arial Narrow', system-ui, sans-serif; color: #eef3f8; z-index: 10; padding: 16px; box-sizing: border-box;
+  background: linear-gradient(180deg, #05070acc, #05070a55 40%, #05070acc); }
+.cc-menu h1 { margin: 0; font-size: clamp(54px, 11vw, 128px); letter-spacing: 0.14em; font-weight: 700; line-height: 1;
+  text-shadow: 0 4px 30px #ff6a3a66, 0 2px 4px #000; }
+.cc-menu .tag { font-size: clamp(12px, 1.8vw, 17px); letter-spacing: 0.32em; color: #ffd27a; margin-bottom: 18px; text-align: center; }
+.cc-menu h2 { margin: 0 0 6px; font-size: 30px; letter-spacing: 0.18em; }
+.cc-menu button { font: inherit; font-size: 20px; letter-spacing: 0.14em; color: #eef3f8; background: #0d1219d0; border: 1px solid #ffffff38;
+  padding: 11px 26px; min-width: 260px; border-radius: 4px; cursor: pointer; transition: background 0.12s, border-color 0.12s; }
+.cc-menu button:hover:not(:disabled), .cc-menu button:focus-visible { background: #2a1a10e0; border-color: #ff9a6a; outline: none; }
+.cc-menu button.small { font-size: 15px; min-width: 0; padding: 8px 16px; }
+.cc-menu .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.cc-menu .disclaimer { position: absolute; left: 16px; right: 16px; bottom: 14px; text-align: center; font-family: system-ui, sans-serif;
+  font-size: 12px; opacity: 0.7; letter-spacing: 0.02em; }
+.cc-menu .warn { font-family: system-ui, sans-serif; font-size: 13px; color: #ffb070; }
+.cc-menu .sub { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.cc-select .cards { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; max-width: 1200px; }
+.cc-select .card { width: 200px; min-width: 0; padding: 0 0 10px; text-align: left; display: flex; flex-direction: column; gap: 3px;
+  letter-spacing: 0.04em; overflow: hidden; }
+.cc-select .card .pic { width: 100%; aspect-ratio: 1; background: #111820 center / cover no-repeat; margin-bottom: 6px; }
+.cc-select .card > div:not(.pic) { padding: 0 12px; }
+.cc-select .card .alias { font-size: 19px; font-weight: 700; white-space: pre-line; }
+.cc-select .card .name { font-size: 13px; opacity: 0.85; font-family: system-ui, sans-serif; }
+.cc-select .card .show { font-size: 11px; letter-spacing: 0.25em; color: #ffd27a; }
+.cc-select .card .bio { font-size: 11.5px; line-height: 1.35; opacity: 0.75; font-family: system-ui, sans-serif; max-height: 7.5em; overflow: hidden; }
+.cc-select .card.locked { opacity: 0.45; cursor: not-allowed; }
+.cc-select .card.locked .pic { filter: grayscale(1) brightness(0.5); }
+.cc-keys { border-collapse: collapse; font-family: system-ui, sans-serif; font-size: 14px; background: #0d1219d8; }
+.cc-keys td { padding: 5px 14px; border-bottom: 1px solid #ffffff18; }
+.cc-keys td:last-child { font-weight: 700; color: #ffd27a; }
+.cc-pause { background: #05070ab8; }
+@media (max-width: 560px) { .cc-menu button { min-width: 200px; font-size: 17px; } .cc-select .card { width: 150px; } }

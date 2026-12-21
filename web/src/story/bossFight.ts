@@ -87,6 +87,15 @@ export class BossFight {
     this.qte.cancel();
   }
 
+  /** Drops the fight entirely (mission restart). */
+  reset(): void {
+    this.qte.cancel();
+    this.boss = null;
+    this.escaping = false;
+    this.escaped = null;
+    this.phase = 1;
+  }
+
   private lines(b: Actor) { return LINES[b.id] ?? DEFAULT_LINES; }
 
   private clash(b: Actor, p: Actor): void {

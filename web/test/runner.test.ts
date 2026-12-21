@@ -198,6 +198,19 @@ describe('StoryRunner', () => {
     runner.dispose();
   });
 
+  it('restart goes back to step 0 of the mission and clears its foes', () => {
+    const { runner, player, host, save } = fake({ mission: 1, step: 6 });
+    put(player, at('Queen Consolidated'));
+    runner.step(DT);
+    expect(host.actors.some((a) => a.id === 'malcolm_merlyn')).toBe(true);
+    runner.restart();
+    expect(runner.chapter).toBe(1);
+    expect(runner.stepIndex).toBe(0);
+    expect(save.data.story).toMatchObject({ mission: 1, step: 0 });
+    expect(host.actors.some((a) => a.id === 'malcolm_merlyn')).toBe(false);
+    expect(host.bossFight.boss).toBeNull();
+  });
+
   it('a save at mission 1 step 3 resumes at the radio step', () => {
     const { runner } = fake({ mission: 1, step: 3 });
     expect(runner.chapter).toBe(1);

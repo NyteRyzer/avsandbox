@@ -35,6 +35,8 @@ import { Marker } from './ui/marker';
 import { Minimap } from './ui/minimap';
 import { CutsceneView } from './ui/cutsceneView';
 import { Crowd } from './world/crowd';
+import { PauseMenu } from './ui/pause';
+import { hudRoot } from './ui/dom';
 
 export type GameEvents = {
   controller: { actor: Actor; event: ControllerEvent };
@@ -116,6 +118,10 @@ export class Game implements StoryHost {
   private marker: Marker;
   private minimap: Minimap;
   private cutView: CutsceneView;
+  readonly pauseMenu: PauseMenu;
+  /** Set by the shell: what "Quit to Title" does. */
+  onQuit: () => void = () => location.reload();
+  private backdropT = 0;
   /** When set, the camera is placed by hand (debug views) instead of following the player. */
   freeCamera = false;
   private prevPos: V3 = { x: 0, y: 0, z: 0 };
@@ -162,6 +168,14 @@ export class Game implements StoryHost {
       inView: (q) => this.inView(q),
     });
     const game = this;
+    hudRoot().style.display = 'none';
+    this.pauseMenu = new PauseMenu(document.body, {
+      resume: () => this.resume(),
+      restart: () => this.runner.restart(),
+      quit: () => this.onQuit(),
+      storyOn: () => this.save.data.mode === 'story' && !this.runner.complete,
+    });
+    this.bus.on('paused', (on) => { if (!this.player) return; if (on) this.pauseMenu.show(); else this.pauseMenu.hide(); });
     this.hookBrowser();
     app.on('update', (dt: number) => this.loop.frame(dt));
     if (opts.test) this.installHooks();
@@ -180,9 +194,16 @@ export class Game implements StoryHost {
     return d < 140 && (dx * f.x + dy * f.y + dz * f.z) / (d || 1) > 0.45;
   }
 
+  /** Leaves the pause menu and takes the mouse back. */
+  resume(): void {
+    this.setPaused(false);
+    this.camera.requestLock(this.canvas);
+  }
+
   start(mode: SaveData['mode'], heroId: string): void {
     this.save.data.mode = mode;
     this.save.write();
+    hudRoot().style.display = '';
     const spawn = landmark(this.layout, 'Star City Downtown')?.pos ?? { x: 0, y: 1, z: 0 };
     this.spawnPlayer(heroId, spawn);
     if (window.__cc) window.__cc.ready = true;
@@ -294,7 +315,11 @@ export class Game implements StoryHost {
   setPaused(on: boolean): void {
     if (this.loop.paused === on) return;
     this.loop.paused = on;
-    if (on) this.input.blur();
+    if (on) {
+      this.input.blur();
+      // The menu needs the cursor back.
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
     this.bus.emit('paused', on);
   }
 
@@ -379,7 +404,7 @@ export class Game implements StoryHost {
   private render(alpha: number): void {
     const dt = 1 / 60;
     if (this.loop.paused) this.input.endFrame();
-    if (!this.player) return;
+    if (!this.player) { this.backdrop(dt); return; }
     const a = this.prevPos, b = this.player.pos;
     const pos = { x: a.x + (b.x - a.x) * alpha, y: a.y + (b.y - a.y) * alpha, z: a.z + (b.z - a.z) * alpha };
     const animDt = this.loop.paused ? 0 : dt * this.loop.timeScale;
@@ -409,6 +434,19 @@ export class Game implements StoryHost {
     this.view.update(camPos);
   }
 
+  /** The title screen's slow aerial over the storm city. */
+  private backdrop(dt: number): void {
+    this.backdropT += dt;
+    const c = landmark(this.layout, 'Star City Downtown')?.pos ?? { x: 0, y: 0, z: 0 };
+    const a = this.backdropT * 0.04;
+    const pos = { x: c.x + Math.cos(a) * 320, y: 150, z: c.z + Math.sin(a) * 320 };
+    this.camera.entity.setPosition(pos.x, pos.y, pos.z);
+    this.camera.entity.lookAt(c.x, 30, c.z);
+    const camPos = this.camera.entity.getPosition();
+    this.atmosphere.update(dt, camPos);
+    this.view.update(camPos);
+  }
+
   /** Pause on Esc, focus loss, a hidden tab, or losing pointer lock; click to resume. */
   private hookBrowser(): void {
     this.input.attach(this.canvas);
@@ -422,6 +460,7 @@ export class Game implements StoryHost {
       wasLocked = this.camera.locked;
     });
     this.canvas.addEventListener('mousedown', () => {
+      if (!this.player) return;
       this.camera.setDragging(true);
       if (this.loop.paused) this.setPaused(false);
       this.camera.requestLock(this.canvas);
