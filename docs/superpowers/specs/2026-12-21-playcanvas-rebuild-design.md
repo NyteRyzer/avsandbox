@@ -187,3 +187,19 @@ current content and takes screenshots, like the Godot playthrough tool.
   target.
 - How far each phase's automated checks go, provided each phase ships a playable,
   checked build.
+
+## Decisions made after review (builder's calls)
+
+A reviewer read this doc before the owner. These are the questions it raised and how they are settled:
+
+1. **Sign-off on the slice.** The owner plays the published Artifact and approves it. Before that I check screenshots of each slice character against the "mannequin" anti-goal.
+2. **Builds the roster uses but this doc didn't map.**
+   - `armored` (including Spartan) uses the male body with plate meshes attached to the bones.
+   - `bulky` uses the male body with wider bone scales.
+   - `gorilla` (Grodd, King Shark, Grundy, Doomsday) uses the male body with heavy bone scaling and extra meshes, and moves to procedural skinning if that looks wrong.
+3. **UVs for painted costumes.** Checking the body UVs is the first task of phase 1. If they don't take a painted costume, I regenerate them in code at load time, or fall back to procedural skinning (see Approaches).
+4. **Inside an Artifact.** Phase 1 starts with a test publish to check pointer lock, keyboard focus and `localStorage`. If pointer lock fails, the fallback is a click-drag camera. If storage fails, the game warns that progress won't be saved.
+5. **Performance target.** WebGL2 only. Headless Chromium can't measure fps, so I hold to budgets instead: under 400 draw calls and under 1.5M triangles on screen. The owner confirms smoothness on their own machine.
+6. **Playthrough fixes.** They are already in the Godot code being ported. There is no separate list.
+7. **Godot freeze.** The Godot game is frozen at the current commit while the port runs, so data conversion is a script that runs once.
+8. **Living city in the slice.** Mission 01's scripted actors, plus a light crowd of pedestrians in the starting area. Time is fixed at the storm hour (16.5). Traffic and the day/night cycle come in phase 2.
