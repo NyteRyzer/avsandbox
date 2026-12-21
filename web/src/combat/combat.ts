@@ -90,3 +90,20 @@ export function nearestTarget(player: Actor, actors: Actor[], maxDist = 30, cone
   }
   return best;
 }
+
+/** Damages every hostile actor within `radius` of `center`, falling off to 40% at the edge. */
+export function areaDamage(owner: Actor, center: V3, radius: number, damage: number, actors: Actor[], knock = 10, cone?: { dir: V3; cos: number }): Actor[] {
+  const hit: Actor[] = [];
+  for (const o of actors) {
+    if (o === owner || o.dead || !owner.isHostileTo(o)) continue;
+    const dx = o.pos.x - center.x, dy = o.pos.y + 0.9 - center.y, dz = o.pos.z - center.z;
+    const d = Math.hypot(dx, dy, dz);
+    if (d > radius) continue;
+    if (cone && d > 0.5 && (dx * cone.dir.x + dy * cone.dir.y + dz * cone.dir.z) / d < cone.cos) continue;
+    const k = 1 - 0.6 * (d / radius);
+    const h = Math.hypot(dx, dz) || 1;
+    applyDamage(o, damage * k, owner, { x: (dx / h) * knock * k, y: knock * 0.35 * k, z: (dz / h) * knock * k });
+    hit.push(o);
+  }
+  return hit;
+}

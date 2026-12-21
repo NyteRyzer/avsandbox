@@ -43,6 +43,10 @@ export class Controller {
   wallRunT = 0;
   airJumps = 0;
 
+  /** Grapple: pulled toward this point at 42 m/s; `pullLedge` climbs onto it on arrival. */
+  pullTo: V3 | null = null;
+  pullLedge = false;
+
   private sprintTime = 0;
   private coyote = 0;
   private jumpBuffer = 0;
@@ -85,7 +89,25 @@ export class Controller {
     }
 
     let wallRunning = false;
-    if (this.mantleT >= 0) {
+    if (this.pullTo && this.mantleT < 0) {
+      const t = this.pullTo;
+      const dx = t.x - this.pos.x, dy = t.y - this.pos.y, dz = t.z - this.pos.z;
+      const d = Math.hypot(dx, dy, dz);
+      if (d < 2.2 || inp.jump) {
+        if (this.pullLedge && !inp.jump) {
+          this.mantleFrom = { ...this.pos };
+          this.mantleTo = { x: t.x, y: t.y + 0.05, z: t.z };
+          this.mantleT = 0;
+          ev.push('mantle');
+        } else this.vel = { x: this.vel.x * 0.3, y: 9, z: this.vel.z * 0.3 };
+        this.pullTo = null;
+      } else {
+        this.vel = { x: (dx / d) * 42, y: (dy / d) * 42, z: (dz / d) * 42 };
+        const res = this.world.sweepCapsule(this.pos, RADIUS, HEIGHT, { x: this.vel.x * dt, y: this.vel.y * dt, z: this.vel.z * dt });
+        this.pos = res.pos;
+        this.grounded = false;
+      }
+    } else if (this.mantleT >= 0) {
       this.stepMantle(dt);
     } else {
       const parkour = this.parkour;
@@ -189,7 +211,7 @@ export class Controller {
       ev.push('respawn');
     }
 
-    this.state = this.mantleT >= 0 ? 'mantle'
+    this.state = this.pullTo ? 'air' : this.mantleT >= 0 ? 'mantle'
       : this.slideT > 0 ? 'slide'
         : wallRunning ? 'wallrun'
           : this.dodgeT > DODGE_TIME - DODGE_INVULN ? 'dodge'
@@ -206,6 +228,7 @@ export class Controller {
     this.slideT = 0;
     this.wallRunT = 0;
     this.stuckSteps = 0;
+    this.pullTo = null;
     this.grounded = false;
   }
 

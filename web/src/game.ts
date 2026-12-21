@@ -15,11 +15,28 @@ import { Actor } from './actors/actor';
 import { CameraRig } from './actors/camera';
 import { ActorView } from './actors/actorView';
 import type { ControllerEvent } from './actors/controller';
+import { EnemyBrain, PedestrianBrain, brainKitFor } from './actors/ai';
+import type { PoseName } from './actors/animator';
+import { Kit, type KitContext, type Slot } from './combat/kits';
+import { Projectiles } from './combat/projectiles';
+import { Fx } from './combat/fx';
+import { nearestTarget } from './combat/combat';
 
 export type GameEvents = {
   controller: { actor: Actor; event: ControllerEvent };
   paused: boolean;
+  ability: { actor: Actor; slot: Slot; kind: string };
 };
+
+/** Which body pose each attack plays (by kind, then style). */
+function poseFor(kind: string, style?: string): [PoseName, number] {
+  if (kind === 'melee') return [style === 'kick' ? 'kick' : style === 'staff' ? 'staff' : style === 'flurry' ? 'flurry' : 'punch', 0.3];
+  if (kind === 'arrow' || kind === 'explosive_arrow' || kind === 'arrow_storm' || kind === 'grapple') return ['bow_release', 0.3];
+  if (kind === 'gun') return ['aim_gun', 0.25];
+  if (kind === 'frag_grenade' || kind === 'bolt') return ['throw', 0.35];
+  if (kind === 'sonic' || kind === 'sonic_scream') return ['scream', 0.5];
+  return ['cast', 0.45];
+}
 
 export interface TestHooks {
   ready: boolean;
@@ -31,6 +48,9 @@ export interface TestHooks {
   teleport(x: number, y: number, z: number): void;
   stats(): { drawCalls: number; tris: number };
   screenshotMode(on: boolean): void;
+  /** Spawns a character; `brain` gives it AI. Returns its index in actors(). */
+  spawn(id: string, x: number, y: number, z: number, side?: 'hero' | 'villain' | 'civilian', brain?: boolean): number;
+  actors(): { id: string; hp: number; pos: V3; stun: number }[];
 }
 
 declare global {
@@ -51,6 +71,12 @@ export class Game {
   actors: Actor[] = [];
 
   readonly views = new Map<Actor, ActorView>();
+  readonly kits = new Map<Actor, Kit>();
+  readonly brains = new Map<Actor, EnemyBrain | PedestrianBrain>();
+  readonly projectiles = new Projectiles();
+  readonly fx: Fx;
+  /** The lock-on target, if any (Z / MMB toggles it). */
+  lockTarget: Actor | null = null;
   /** When set, the camera is placed by hand (debug views) instead of following the player. */
   freeCamera = false;
   private prevPos: V3 = { x: 0, y: 0, z: 0 };
@@ -66,6 +92,7 @@ export class Game {
     this.atmosphere = setupAtmosphere(app, this.camera.entity, { post: opts.post ?? true });
     this.view = buildCity(app, this.layout);
     this.view.setNight(this.atmosphere.night);
+    this.fx = new Fx(app);
     this.loop = new Loop((dt) => this.tick(dt), (alpha) => this.render(alpha));
     this.hookBrowser();
     app.on('update', (dt: number) => this.loop.frame(dt));
@@ -92,12 +119,53 @@ export class Game {
     a.ctrl.pos = { ...pos };
     this.actors.push(a);
     this.views.set(a, new ActorView(this.app, a));
+    if (side !== 'civilian') this.kits.set(a, new Kit(a, def));
     return a;
+  }
+
+  /** Gives a non-player actor a brain: enemies hunt the player, civilians wander. */
+  think(a: Actor): void {
+    this.brains.set(a, a.side === 'civilian' ? new PedestrianBrain(a) : new EnemyBrain(a, brainKitFor(a.def)));
+  }
+
+  private kitContext(aim: KitContext['aim']): KitContext {
+    return { world: this.world, actors: this.actors, projectiles: this.projectiles, aim, loop: this.loop, fx: (k, at, x) => this.fx.spawn(k, at, x) };
+  }
+
+  /** Uses one of an actor's ability slots; plays its pose and announces it. */
+  useAbility(a: Actor, slot: Slot, aim: KitContext['aim']): boolean {
+    const kit = this.kits.get(a);
+    if (!kit?.use(slot, this.kitContext(aim))) return false;
+    const atk = kit.attack(slot)!;
+    const [pose, dur] = poseFor(atk.kind, atk.style);
+    this.views.get(a)?.play(pose, dur);
+    this.bus.emit('ability', { actor: a, slot, kind: atk.kind });
+    return true;
+  }
+
+  /** Where the player is aiming: the lock-on target, else whatever is under the crosshair. */
+  playerAim(): KitContext['aim'] {
+    const from = this.player.chest();
+    let to;
+    if (this.lockTarget && !this.lockTarget.dead) to = this.lockTarget.chest();
+    else {
+      const c = this.camera.entity.getPosition();
+      const d = this.camera.lookDir();
+      const hit = this.world.raycast({ x: c.x, y: c.y, z: c.z }, d, 150);
+      const far = hit ? hit.dist : 150;
+      to = { x: c.x + d.x * far, y: c.y + d.y * far, z: c.z + d.z * far };
+    }
+    const l = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) || 1;
+    return { x: (to.x - from.x) / l, y: (to.y - from.y) / l, z: (to.z - from.z) / l };
   }
 
   despawn(a: Actor): void {
     this.views.get(a)?.destroy();
     this.views.delete(a);
+    this.kits.get(a)?.clear();
+    this.kits.delete(a);
+    this.brains.delete(a);
+    if (this.lockTarget === a) this.lockTarget = null;
     this.actors = this.actors.filter((x) => x !== a);
   }
 
@@ -146,8 +214,47 @@ export class Game {
         this.views.get(p)?.onEvent(e);
         this.bus.emit('controller', { actor: p, event: e });
       }
+      p.stunT = Math.max(0, p.stunT - dt);
+      p.blocking = i.down('block') && !p.dead;
+      if (i.pressed('lock_on')) {
+        this.lockTarget = this.lockTarget ? null : nearestTarget(p, this.actors, 30, 60, this.camera.yawBasis().forward);
+      }
+      if (this.lockTarget?.dead) this.lockTarget = null;
+      if (!p.blocking && !p.dead) {
+        const binds: [Parameters<Input['pressed']>[0], Slot][] = [['attack', 'primary'], ['secondary', 'secondary'], ['special', 'special'], ['ability', 'utility']];
+        for (const [action, slot] of binds) {
+          // Primary fires while held; the rest on press.
+          if (slot === 'primary' ? i.down(action) : i.pressed(action)) this.useAbility(p, slot, this.playerAim());
+        }
+      }
+    }
+    this.stepOthers(dt);
+    for (const kit of this.kits.values()) kit.step(dt);
+    for (const hit of this.projectiles.step(dt, this.world, this.actors)) {
+      this.fx.spawn(hit.p.blast ? 'shockwave' : 'spark', hit.point, hit.p.blast ? { radius: hit.p.blast.radius, color: '#ffb060' } : {});
     }
     this.input.endFrame();
+  }
+
+  /** Brains, then bodies, for everyone but the player. */
+  private stepOthers(dt: number): void {
+    const p = this.player;
+    const target = p && !p.dead && !p.flags.has('invisible') ? p : null;
+    for (const a of this.actors) {
+      if (a === p) continue;
+      const brain = this.brains.get(a);
+      const out = brain instanceof EnemyBrain ? brain.step(dt, { target, actors: this.actors })
+        : brain ? brain.step(dt) : { move: { x: 0, y: 0, z: 0 }, jump: false, jumpHeld: false, sprint: false, descend: false, dodge: false };
+      for (const e of a.ctrl.step(dt, out)) this.views.get(a)?.onEvent(e);
+      if (!('attack' in out) || !target) continue;
+      const o = out as { attack?: boolean; secondary?: boolean; special?: boolean };
+      const from = a.chest(), to = target.chest();
+      const l = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) || 1;
+      const aim = { x: (to.x - from.x) / l, y: (to.y - from.y) / l, z: (to.z - from.z) / l };
+      if (o.attack) this.useAbility(a, 'primary', aim);
+      if (o.secondary) this.useAbility(a, 'secondary', aim);
+      if (o.special) this.useAbility(a, 'special', aim);
+    }
   }
 
   private render(alpha: number): void {
@@ -162,6 +269,8 @@ export class Game {
     this.snapCamera = false;
     const camPos = this.camera.entity.getPosition();
     this.atmosphere.update(dt, camPos);
+    this.fx.syncProjectiles(this.projectiles.live);
+    this.fx.update(animDt);
     this.view.update(camPos);
   }
 
@@ -198,6 +307,12 @@ export class Game {
       teleport: (x, y, z) => this.teleport({ x, y, z }),
       stats: () => this.view.stats(),
       screenshotMode: (on) => document.body.classList.toggle('screenshot', on),
+      spawn: (id, x, y, z, side, brain) => {
+        const a = this.spawnActor(getCharacter(id), { x, y, z }, side);
+        if (brain) this.think(a);
+        return this.actors.indexOf(a);
+      },
+      actors: () => this.actors.map((a) => ({ id: a.id, hp: a.hp, pos: { ...a.pos }, stun: a.stunT })),
     };
   }
 }

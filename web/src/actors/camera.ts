@@ -59,6 +59,12 @@ export class CameraRig {
     return { forward: { x: -Math.sin(r), y: 0, z: -Math.cos(r) }, right: { x: Math.cos(r), y: 0, z: -Math.sin(r) } };
   }
 
+  /** Unit direction the lens looks along. */
+  lookDir(): V3 {
+    const yr = (this.yaw * Math.PI) / 180, pr = (this.pitch * Math.PI) / 180;
+    return { x: -Math.sin(yr) * Math.cos(pr), y: Math.sin(pr), z: -Math.cos(yr) * Math.cos(pr) };
+  }
+
   /** Places the camera behind `target` (the feet), pulled in by obstacles. */
   follow(target: V3, dt: number, snap = false): void {
     const yr = (this.yaw * Math.PI) / 180, pr = (this.pitch * Math.PI) / 180;

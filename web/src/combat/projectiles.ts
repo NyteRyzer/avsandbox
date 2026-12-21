@@ -4,13 +4,19 @@
 import type { Actor } from '../actors/actor';
 import type { CollisionWorld } from '../world/collision';
 import type { V3 } from '../world/layout';
-import { applyDamage } from './combat';
+import { applyDamage, areaDamage } from './combat';
 
 export type ProjectileKind = 'arrow' | 'bolt' | 'bullet' | 'grenade' | 'sonic';
 
 export interface ProjectileSpec {
   owner: Actor; kind: ProjectileKind; pos: V3; dir: V3; speed: number; damage: number;
   gravity?: number; radius?: number; range?: number;
+  /** Explodes after this many seconds if it hasn't hit anything (grenades). */
+  fuse?: number;
+  /** Area damage where it lands or explodes. */
+  blast?: { radius: number; damage: number };
+  /** Status on a direct hit: stun seconds. */
+  stun?: number;
   onHit?: (p: Projectile, point: V3, actor: Actor | null) => void;
 }
 
@@ -37,10 +43,25 @@ export class Projectiles {
     return p;
   }
 
+  private explode(p: Projectile, point: V3, who: Actor | null, actors: Actor[], out: Impact[]): void {
+    if (who && !p.blast) {
+      const l = Math.hypot(p.vel.x, p.vel.z) || 1;
+      applyDamage(who, p.damage, p.owner, { x: (p.vel.x / l) * 3, y: 1, z: (p.vel.z / l) * 3 });
+      if (p.stun && !who.dead) who.stunT = Math.max(who.stunT, p.stun);
+    }
+    if (p.blast) areaDamage(p.owner, point, p.blast.radius, p.blast.damage, actors, 14);
+    p.onHit?.(p, point, who);
+    out.push({ p, point, actor: who });
+  }
+
   step(dt: number, world: CollisionWorld, actors: Actor[]): Impact[] {
     const out: Impact[] = [];
     this.live = this.live.filter((p) => {
       p.age += dt;
+      if (p.fuse !== undefined && p.age >= p.fuse) {
+        this.explode(p, p.pos, null, actors, out);
+        return false;
+      }
       p.vel.y -= p.gravity! * dt;
       const a = p.pos;
       const d = { x: p.vel.x * dt, y: p.vel.y * dt, z: p.vel.z * dt };
@@ -57,9 +78,14 @@ export class Projectiles {
       }
       if (bestT <= 1) {
         const point = { x: a.x + d.x * bestT, y: a.y + d.y * bestT, z: a.z + d.z * bestT };
-        if (who) applyDamage(who, p.damage, p.owner, { x: dir.x * 3, y: 1, z: dir.z * 3 });
-        p.onHit?.(p, point, who);
-        out.push({ p, point, actor: who });
+        if (p.fuse !== undefined && !who) {
+          // Grenades stop where they land and wait for the fuse.
+          p.pos = { x: point.x - dir.x * 0.1, y: point.y + 0.1, z: point.z - dir.z * 0.1 };
+          p.vel = { x: 0, y: 0, z: 0 };
+          p.gravity = 0;
+          return true;
+        }
+        this.explode(p, point, who, actors, out);
         return false;
       }
       p.pos = { x: a.x + d.x, y: a.y + d.y, z: a.z + d.z };
