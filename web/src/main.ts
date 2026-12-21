@@ -80,6 +80,7 @@ if (canvas) {
     const [mode, hero] = (params.get('autostart') ?? 'sandbox:green_arrow').split(':');
     void import('./game').then(({ Game }) => {
       const game = new Game(app, canvas, { test: params.has('test'), post: !params.has('nopost') });
+      if (params.has('test')) (window as unknown as { __game: unknown }).__game = game;
       game.start(mode === 'story' ? 'story' : 'sandbox', hero || 'green_arrow');
     });
   }

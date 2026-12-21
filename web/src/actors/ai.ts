@@ -70,7 +70,8 @@ export class EnemyBrain {
       const melee = range < 5;
       this.cool = (melee ? this.kit.meleeCadence : this.kit.rangedCadence) * (0.8 + this.rnd() * 0.4);
     }
-    if (dist < 14 && a.energy >= 100 && this.rnd() < dt * 0.12) { out.special = true; a.energy = 0; }
+    // The kit spends the energy when the special actually fires.
+    if (dist < 14 && a.energy >= 100 && this.rnd() < dt * 0.12) out.special = true;
     return out;
   }
 }

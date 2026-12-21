@@ -63,3 +63,14 @@ it('a pedestrian flees from a death within 25 m', () => {
   calm.alarm({ x: 40, y: 0, z: 0 });
   expect(calm.fleeing).toBe(false);
 });
+
+it('asking for a special leaves the energy for the kit to spend', () => {
+  const w = world();
+  const foe = new Actor('m', getCharacter('malcolm_merlyn'), w, 'villain');
+  const hero = new Actor('h', getCharacter('green_arrow'), w, 'hero');
+  hero.ctrl.pos = { x: 0, y: 0, z: -8 };
+  const brain = new EnemyBrain(foe, brainKitFor(foe.def), () => 0);
+  const out = brain.step(1 / 60, { target: hero, actors: [foe, hero] });
+  expect(out.special).toBe(true);
+  expect(foe.energy).toBe(100);
+});
