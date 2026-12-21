@@ -5,3 +5,7 @@ build/
 *.tmp
 *.import
 !icon.svg.import
+web/node_modules
+web/dist
+web/e2e/out
+.superpowers/
