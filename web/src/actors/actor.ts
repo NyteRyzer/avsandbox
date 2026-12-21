@@ -23,9 +23,12 @@ export class Actor {
   /** Damage taken since the last stagger. */
   staggerAcc = 0;
   readonly flags = new Set<string>();
+  /** Shown name (bosses get " (BOSS)"). */
+  name: string;
   readonly ctrl: Controller;
 
   constructor(readonly id: string, readonly def: CharacterDef, world: CollisionWorld, public side: Side = def.side, parkour = true) {
+    this.name = def.name;
     this.maxHp = def.health;
     this.hp = def.health;
     this.power = def.power ?? 1;

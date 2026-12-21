@@ -18,7 +18,7 @@ export type Lines = [string, string][];
 export interface BossHooks {
   banner?: (text: string, color: string) => void;
   /** Plays scripted lines; calls `done` when they finish (it may never). */
-  cutscene?: (lines: Lines, done: () => void) => void;
+  cutscene?: (lines: Lines, boss: Actor, done: () => void) => void;
   /** A boss line shown in the notification feed. */
   bark?: (who: Actor, line: string) => void;
   /** Removes the escaped boss from the world. */
@@ -55,6 +55,7 @@ export class BossFight {
     this.clashDone = this.comboDone = this.escaping = false;
     this.escapeWait = 0;
     this.hooks.banner?.(`${boss.def.name.toUpperCase()}  ·  ${boss.def.show.toUpperCase()}`, '#ff5a4a');
+    if (opts.introLines?.length) this.hooks.cutscene?.([['two', ''], ...opts.introLines], boss, () => {});
   }
 
   /** Call every real-time step. */
@@ -139,7 +140,7 @@ export class BossFight {
     this.qte.cancel();
     b.flags.add('invuln');
     b.stunT = 99;
-    if (this.outro.length && this.hooks.cutscene) this.hooks.cutscene(this.outro, () => this.vanish());
+    if (this.outro.length && this.hooks.cutscene) this.hooks.cutscene(this.outro, b, () => this.vanish());
     else this.vanish();
   }
 

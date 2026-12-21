@@ -88,9 +88,32 @@ export class ActorView {
     d = 0;
     this.root.setEulerAngles(0, this.yaw, 0);
     if (!this.animator) return;
+    // Down: knocked out, or pinned under rubble (with the slab across them).
+    const down = this.actor.dead || this.actor.flags.has('pinned');
+    const cur = this.animator.current;
+    if (down && cur !== 'ko' && cur !== 'lie_down') this.animator.play(this.actor.dead ? 'ko' : 'lie_down', 1e6);
+    else if (!down && (cur === 'ko' || cur === 'lie_down')) this.animator.play(cur, 0);
+    if (this.actor.flags.has('pinned') && !this.slab) this.addSlab();
     this.animator.setLocomotion(Math.hypot(c.vel.x, c.vel.z), c.grounded || c.state === 'wallrun');
     this.animator.update(dt);
     this.gear?.update();
+  }
+
+  private slab: pc.Entity | null = null;
+
+  /** A 2.4 × 0.5 × 1.6 slab of concrete across a trapped civilian. */
+  private addSlab(): void {
+    const e = new pc.Entity('slab');
+    const m = new pc.StandardMaterial();
+    m.diffuse = new pc.Color().fromString('#6a6460');
+    m.gloss = 0.15;
+    m.update();
+    e.addComponent('render', { type: 'box', material: m });
+    e.setLocalScale(2.4, 0.5, 1.6);
+    e.setLocalPosition(0, 0.55, 0.85);
+    e.setLocalEulerAngles(4.6, (this.actor.id.length * 37) % 46 - 23, 3.4);
+    this.root.addChild(e);
+    this.slab = e;
   }
 
   destroy(): void {
