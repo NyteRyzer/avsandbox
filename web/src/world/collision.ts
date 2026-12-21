@@ -173,10 +173,15 @@ function rayBox(o: V3, d: V3, b: AABB, maxDist: number): RayHit | null {
   return { point: { x: o.x + d.x * tmin, y: o.y + d.y * tmin, z: o.z + d.z * tmin }, normal, dist: tmin, box: b };
 }
 
-/** Collision boxes for a city layout: buildings and parked cars. */
+/** Collision boxes for a city layout: buildings, parked cars and the kerbed sidewalk slabs. */
 export function boxesFromLayout(city: { buildings: { x0: number; z0: number; x1: number; z1: number; y0: number; h: number }[];
-  parkedCars: { kind: string; x: number; z: number; rotY: number }[] }): AABB[] {
+  parkedCars: { kind: string; x: number; z: number; rotY: number }[];
+  blocks?: { rect: { x0: number; z0: number; x1: number; z1: number }; kind: string }[] }): AABB[] {
   const out: AABB[] = city.buildings.map((b) => ({ min: { x: b.x0, y: b.y0, z: b.z0 }, max: { x: b.x1, y: b.y0 + b.h, z: b.z1 } }));
+  for (const blk of city.blocks ?? []) {
+    const r = blk.rect;
+    out.push({ min: { x: r.x0, y: 0, z: r.z0 }, max: { x: r.x1, y: blk.kind === 'park' ? 0.2 : 0.16, z: r.z1 } });
+  }
   for (const c of city.parkedCars) {
     if (c.kind !== 'car') continue;
     const along = Math.abs(Math.cos(c.rotY)) > 0.5; // rotY 0 / PI: car runs along z

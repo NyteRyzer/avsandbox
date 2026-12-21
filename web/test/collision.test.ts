@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import { CollisionWorld } from '../src/world/collision';
-import { STAR_CENTER } from '../src/world/layout';
+import { CollisionWorld, boxesFromLayout } from '../src/world/collision';
+import { STAR_CENTER, generateStarCity } from '../src/world/layout';
 
 const O = { x: STAR_CENTER.x, z: STAR_CENTER.z };
 const world = new CollisionWorld([
@@ -57,4 +57,17 @@ test('groundHeight is the highest top under a point', () => {
   expect(world.groundHeight(O.x + 15, O.z)).toBeCloseTo(10);
   expect(world.groundHeight(O.x, O.z)).toBeCloseTo(0);
   expect(world.groundHeight(O.x + 700, O.z)).toBeCloseTo(-3);
+});
+
+test('sidewalk slabs are kerbs you step onto', () => {
+  const city = generateStarCity();
+  const world = new CollisionWorld(boxesFromLayout(city));
+  const blk = city.blocks.find((b) => b.kind !== 'park')!;
+  const r = blk.rect;
+  // From the road, 1 m out from the block's west edge, walk east onto the sidewalk.
+  const z = (r.z0 + r.z1) / 2;
+  const pick = city.buildings.some((b) => z > b.z0 - 1 && z < b.z1 + 1 && b.x0 < r.x0 + 3) ? r.z0 + 0.8 : z;
+  const res = world.sweepCapsule({ x: r.x0 - 1, y: 0, z: pick }, 0.4, 1.8, { x: 1.6, y: -0.02, z: 0 });
+  expect(res.pos.y).toBeCloseTo(0.16, 2);
+  expect(res.pos.x).toBeGreaterThan(r.x0);
 });

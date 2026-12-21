@@ -74,7 +74,14 @@ if (canvas) {
   const params = new URLSearchParams(location.search);
   if (params.get('view') === 'city') void import('./debug/city').then((m) => m.cityView(app, params.has('test')));
   else if (params.get('view') === 'bodies') void import('./debug/bodies').then((m) => m.bodiesView(app));
-  else spinningBox(app);
+  else if (params.get('view') === 'box') spinningBox(app);
+  else {
+    const [mode, hero] = (params.get('autostart') ?? 'sandbox:green_arrow').split(':');
+    void import('./game').then(({ Game }) => {
+      const game = new Game(app, canvas, { test: params.has('test'), post: !params.has('nopost') });
+      game.start(mode === 'story' ? 'story' : 'sandbox', hero || 'green_arrow');
+    });
+  }
   if (params.has('probe') || import.meta.env.VITE_PROBE) probe(canvas, app);
   app.start();
   window.__booted = true;
