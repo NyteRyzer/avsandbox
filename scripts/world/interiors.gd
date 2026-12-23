@@ -207,9 +207,25 @@ func screen(p: Vector3, s: Vector2, color := "#3a8aff", rot := 0.0) -> void:
 	box(p + Vector3(0, 0, 0.05).rotated(Vector3.UP, rot), Vector3(s.x * 0.92, s.y * 0.85, 0.02), color, false, 1.6, rot)
 
 
+## A kit prop standing on the floor at `p`, solid unless told otherwise.
+func kit(n: String, p: Vector3, rot := 0.0, stretch := Vector3.ONE, solid := true) -> void:
+	var mi := Kit.prop(n)
+	var turn := Basis(Vector3.UP, rot + yaw)
+	var bounds := mi.mesh.get_aabb()
+	mi.transform = Transform3D(turn * Basis.from_scale(stretch), _w(p) - Vector3.UP * bounds.position.y * stretch.y)
+	mi.visibility_range_end = 70.0
+	city.add_child(mi)
+	if solid:
+		var cs := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = bounds.size * stretch
+		cs.shape = shape
+		cs.transform = Transform3D(turn, mi.transform * bounds.get_center())
+		city._body.add_child(cs)
+
+
 func desk(p: Vector3, w := 2.4, rot := 0.0, screen_color := "#3a8aff") -> void:
-	box(p + Vector3(0, 0.75, 0), Vector3(w, 0.08, 1.0), "#cfd4da", true, 0.0, rot)
-	box(p + Vector3(0, 0.37, 0), Vector3(w * 0.9, 0.74, 0.9), "#5a6068", true, 0.0, rot)
+	kit("Prop_Desk_Medium", p, rot, Vector3(w / 2.84, 0.85, 1.0))
 	screen(p + Vector3(0, 1.25, -0.2).rotated(Vector3.UP, rot), Vector2(0.9, 0.55), screen_color, rot)
 
 
@@ -241,6 +257,7 @@ func stations(armory := true, medbay := true) -> void:
 	var x := size.x * 0.5 - 1.6
 	var z := size.z * 0.5 - 5.0
 	if armory:
+		kit("Prop_Locker", Vector3(-x + 0.1, 0, z + 2.6), PI * 0.5)
 		box(Vector3(-x, 1.4, z), Vector3(0.6, 2.8, 3.6), "#2a2c30")
 		for k in 4:
 			box(Vector3(-x + 0.35, 0.8 + k * 0.55, z), Vector3(0.12, 0.08, 3.0), "#8a929c", false, 0.0)
@@ -273,7 +290,7 @@ func _star_labs() -> void:
 	label("S.T.A.R. LABS", Vector3(0, 3.4, -13.4), 1.3, Color("#ffffff"))
 	label("CORTEX", Vector3(-10, 4.6, -13.6), 0.6, Color("#9fd0ff"))
 	for k in 3:
-		box(Vector3(-12 + k * 2.6, 1.2, -12.8), Vector3(2.0, 2.4, 0.8), "#a8b0b8")
+		kit(["Prop_Locker", "Prop_Shelves_WideTall"][k % 2], Vector3(-12 + k * 2.6, 0, -13.2))
 	# Speed Lab treadmill along the east wall
 	box(Vector3(13, 0.25, 4), Vector3(3.0, 0.5, 9.0), "#3a3d42")
 	box(Vector3(13, 0.52, 4), Vector3(2.4, 0.04, 8.4), "#1a1a1a", false)
@@ -562,7 +579,7 @@ func _waverider() -> void:
 	label("BRIG", Vector3(15.8, 4.2, 21), 0.6, Color("#9fd0ff"), -PI * 0.5)
 	# Cargo.
 	for k in 6:
-		box(Vector3(6.0 + (k % 3) * 1.6, 0.7 + (k / 3) * 1.4, 32.5), Vector3(1.4, 1.4, 1.4), ["#5a4a32", "#3a4a3a", "#4a4a52"][k % 3])
+		kit(["Prop_Crate", "Prop_Crate_Tarp"][k % 2], Vector3(6.0 + (k % 3) * 1.8, (k / 3) * 1.5, 32.5), 0.0, Vector3.ONE * 0.95)
 	spawn(Vector3(0, 0.5, 31))
 	exit_door(Vector3(0, 0, size.z * 0.5 - 0.25), "The Waverider")
 

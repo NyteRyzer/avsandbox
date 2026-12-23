@@ -15,6 +15,10 @@ func _ready() -> void:
 	w.player.visible = false
 	for i in 14:
 		w.population.spawn_civilian(Vector3(552 + (i % 5) * 3.2, 0.5, -450 - (i / 5) * 4.0))
+	var drone: Actor = w.population.spawn_character(w.population.drone_def(), "thug", Vector3(561, 1.0, -447))
+	drone.brain = null
+	w.pickups.spawn(Vector3(557, 1.1, -445), "Assault Rifle", 40)
+	w.pickups.spawn_health(Vector3(559, 1.1, -445))
 	if OS.get_cmdline_user_args().has("bare"):
 		w.city.facades.free()
 	for i in 100:

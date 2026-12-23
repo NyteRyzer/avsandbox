@@ -69,6 +69,8 @@ func _process(delta: float) -> void:
 		var pos: Vector3 = world.city.random_road_point(p, 70.0, RADIUS - 10.0, rng)
 		for k in rng.randi_range(1, 3):
 			spawn_thug(pos + Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(-3, 3)))
+		if rng.randf() < 0.35:
+			spawn_character(drone_def(), "thug", pos + Vector3(0, 2.5, 0))
 	_hunters(0.5, p)
 
 
@@ -235,16 +237,30 @@ const JEANS := ["#2a3a5a", "#1e2a44", "#3a4a6a", "#22222a", "#5a5a5e", "#6a5a44"
 ## Puts a passer-by on the rigged body, in the clothes their look describes.
 func _dress_rig(look: Dictionary, female: bool) -> void:
 	var extras: Array = look["extras"]
-	var layered: bool = extras.has("jacket") or extras.has("coat") or extras.has("coat_short")
+	var shade := Color(str(look["suit"])).darkened(0.3).to_html(false)
+	var wear := {}
+	if extras.has("coat"):
+		wear = {"shirt": [look["suit"]], "coat": [look["coat_color"], look.get("collar", shade)]}
+	elif extras.has("jacket") or extras.has("coat_short"):
+		wear = {"under": [look["suit"]], "jacket": [look["coat_color"], look.get("collar", shade)]}
+	elif float(look.get("sleeve", 1.0)) < 0.7:
+		wear = {"tee": [look["suit"], shade]}
+	else:
+		var tops := ["shirt", "hoodie", "tee"]
+		wear[tops[rng.randi() % tops.size()]] = [look["suit"], shade]
+	var legs := "trousers"
+	if female and rng.randf() < 0.25:
+		legs = "skirt"
+	elif wear.has("tee") and rng.randf() < 0.3:
+		legs = "shorts"
+	elif rng.randf() < 0.15:
+		legs = "tucked"
+	wear[legs] = [look["pants"]]
+	wear["boots" if legs == "tucked" else "shoes"] = [look["boots"]]
+	if not look["no_belt"] and legs != "skirt" and (wear.has("shirt") or wear.has("under")):
+		wear["belt"] = [look["belt"]]
 	look["rig"] = "female" if female else "male"
-	look["outfit"] = {
-		"top": look["coat_color"] if layered else look["suit"],
-		"accent": look.get("collar", look["suit"]) if layered else Color(str(look["suit"])).darkened(0.25).to_html(false),
-		"pants": look["pants"], "boots": look["boots"], "belt": look["belt"] if not look["no_belt"] else look["pants"],
-		"sleeve": 1.0 if layered or float(look.get("sleeve", 1.0)) == 2.0 else maxf(0.35, float(look.get("sleeve", 1.0))),
-		"loose": 0.014 if layered else 0.009, "boot_h": 0.12,
-		"pattern": 5 if layered else [0, 0, 4][rng.randi() % 3],
-	}
+	look["outfit"] = {"wear": wear}
 
 
 ## A passer-by: real clothes (T-shirts, hoodies, business suits, dresses,
@@ -354,6 +370,19 @@ func police_def() -> Dictionary:
 			"gear": {"right": "pistol"},
 			"anim": {"run": "marching", "idle": ["hands_hips", "arms_crossed", "relaxed"][rng.randi() % 3],
 				"stride": rng.randf_range(0.9, 1.1), "tempo": rng.randf_range(0.8, 1.1)}},
+	}
+
+
+## A gang's lookout: a hovering eye that stings from range and breaks easily.
+func drone_def() -> Dictionary:
+	return {
+		"id": "eye_drone", "name": "Watcher Drone", "alias": "Watcher Drone", "side": "villain", "home": "any",
+		"health": 40, "speed": 0.9, "power": 0.6, "movement": "hover",
+		"primary": {"kind": "bolt", "damage": 7, "color": "#ffd23a"},
+		"secondary": {"kind": "bolt", "damage": 10, "color": "#ff7a3a"},
+		"special": {"kind": "emp"},
+		"look": {"suit": "#3a3e46", "accent": "#ffd23a", "skin": "#3a3e46", "hair": "#000000", "extras": [],
+			"model_height": 0.9, "model_lift": 0.75},
 	}
 
 

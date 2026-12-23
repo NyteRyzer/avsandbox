@@ -319,7 +319,6 @@ var _custom_state := ""
 
 var rig: RigBody = null
 var _fresh := false
-var _roll_t := 0.0
 
 
 ## The Quaternius body for looks with "rig" ("male" or "female").
@@ -360,7 +359,7 @@ func _attach_custom(id: String) -> void:
 	if box.size.y > 0.01:
 		var k := float(look.get("model_height", 1.85)) / box.size.y
 		custom.scale = Vector3.ONE * k
-		custom.position.y = -box.position.y * k
+		custom.position.y = -box.position.y * k + float(look.get("model_lift", 0.0))
 	for n in hips.find_children("*", "MeshInstance3D", true, false):
 		(n as MeshInstance3D).visible = false
 	meshes.clear()
@@ -1581,10 +1580,9 @@ func animate(delta: float, hspeed: float, grounded: bool, flying: bool, vspeed: 
 		p["head_x"] = p.get("head_x", 0.0) + _recoil * 0.3
 	_apply_pose(p, delta, dead)
 	if rig:
-		_roll_t = maxf(0.0, _roll_t - delta)
 		rig.animate(delta, {"speed": hspeed, "grounded": grounded, "flying": flying or gliding, "dead": dead,
 			"action": _action, "step": _action_step, "length": _action_len, "fresh": _fresh,
-			"hit": _recoil > 0.5, "rolling": _roll_t > 0.0})
+			"hit": _recoil > 0.5})
 		_fresh = false
 	if custom:
 		_animate_custom(hspeed, grounded, flying, dead)

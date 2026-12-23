@@ -13,12 +13,41 @@ var items: Array = []    # {node, weapon, ammo}
 var _spin := 0.0
 
 
+const GUN_MODELS := {"Pistol": "Gun_Pistol", "Shotgun": "Gun_Revolver", "Assault Rifle": "Gun_Rifle"}
+const HEALTH := 30.0
+
+
 func drop_from(a: Actor) -> void:
 	var team := str(a.team)
+	if DROPS.has(team) and randf() < 0.18:
+		spawn_health(a.global_position + Vector3(0.8, 0.6, 0))
 	if not DROPS.has(team) or randf() > 0.3:
 		return
 	var pick: Array = DROPS[team][randi() % DROPS[team].size()]
 	spawn(a.global_position + Vector3(0, 0.6, 0), str(pick[0]), int(pick[1]))
+
+
+## A med kit: walk over it when hurt.
+func spawn_health(pos: Vector3) -> void:
+	var n := Node3D.new()
+	add_child(n)
+	n.global_position = pos
+	var body := Kit.prop("Prop_HealthPack")
+	body.position.y = -0.3
+	n.add_child(body)
+	n.add_child(_halo(Color("#60ff90")))
+	items.append({"node": n, "health": HEALTH, "life": 40.0})
+
+
+func _halo(color: Color) -> MeshInstance3D:
+	var halo := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.55
+	tm.outer_radius = 0.65
+	halo.mesh = tm
+	halo.material_override = FX.glow_mat(color, 0.7)
+	halo.position.y = -0.5
+	return halo
 
 
 func spawn(pos: Vector3, weapon_name: String, ammo: int) -> void:
@@ -31,20 +60,18 @@ func spawn(pos: Vector3, weapon_name: String, ammo: int) -> void:
 	var n := Node3D.new()
 	add_child(n)
 	n.global_position = pos
-	var body := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.18, 0.22, 0.75) if weapon["kind"] != "melee" else Vector3(0.08, 0.08, 1.1)
-	body.mesh = bm
-	body.material_override = CharacterModel.mat(Color("#3a3d42") if weapon["kind"] != "melee" else Color("#c9ced4"), 0.6)
-	n.add_child(body)
-	var halo := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.55
-	tm.outer_radius = 0.65
-	halo.mesh = tm
-	halo.material_override = FX.glow_mat(Color("#ffd23a"), 0.7)
-	halo.position.y = -0.5
-	n.add_child(halo)
+	if GUN_MODELS.has(weapon_name):
+		var gun := Kit.prop(GUN_MODELS[weapon_name])
+		gun.scale = Vector3.ONE * 1.4
+		n.add_child(gun)
+	else:
+		var body := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.08, 0.08, 1.1)
+		body.mesh = bm
+		body.material_override = CharacterModel.mat(Color("#c9ced4"), 0.6)
+		n.add_child(body)
+	n.add_child(_halo(Color("#ffd23a")))
 	var l := Label3D.new()
 	l.text = "%s (%d)" % [weapon_name, ammo]
 	l.font_size = 48
@@ -70,6 +97,14 @@ func _process(delta: float) -> void:
 			items.erase(it)
 			continue
 		n.rotation.y = _spin * 2.0
+		var near: bool = not p.dead and n.global_position.distance_to(p.global_position + Vector3.UP * 0.6) < 1.8
+		if it.has("health"):
+			if near and p.hp < p.max_hp:
+				p.heal(it["health"])
+				world.notify("Med kit: +%d health" % int(it["health"]), Color("#60ff90"))
+				n.queue_free()
+				items.erase(it)
+			continue
 		if not p.civilian and not p.dead and n.global_position.distance_to(p.global_position + Vector3.UP * 0.6) < 1.8:
 			p.equip_pickup(it["weapon"], int(it["ammo"]))
 			world.notify("Picked up a %s (%d)" % [it["weapon"]["name"], it["ammo"]], Color("#ffe8a0"))

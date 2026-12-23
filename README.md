@@ -588,8 +588,25 @@ Crisis City is a non-commercial fan project. It is not affiliated with, endorsed
 sponsored by DC, Warner Bros. Discovery or The CW. All characters, names and related marks
 belong to their respective owners.
 
+## The model overhaul
+
+- **Rigged pedestrians and an original cast.** Cinderhook, Tidewright, Quillon, Nettlewing,
+  Halfstep, Brassknell, Murkwater and Vesperine live in `data/originals.json`. Each picks a body,
+  a wardrobe, an emblem and, with `clips`, their own idle, walk or jump.
+- **Real clothes.** Shirts, hoodies, jackets, coats, skirts, boots, gauntlets, capes and more are
+  separate skinned meshes. `tools/tailor.gd` cuts them to fit both bodies and saves them in
+  `models/clothes/`. A look lists what it wears: `"wear": {"jacket": ["#colour", "#trim"]}`.
+- **Motion-library animation**: combo hooks, sword swings, overhand throws, rolls, slides, climbs,
+  knockbacks. `scripts/actors/rig_body.gd` maps game actions to clips.
+- **Kit walls** (brick, stone, metal and glass) appear on the lower floors of buildings near you.
+  They are looks only; collision is unchanged (`scripts/world/facades.gd`).
+- **Med kits, modelled guns and Watcher Drones**, plus kit furniture in labs and ships.
+
+`tools/crowd_cost.tscn` times crowd animation; `tools/rig_lineup.tscn`, `rig_street.tscn` and
+`kit_rooms.tscn` render the new art.
+
 ## Third-party assets
 
-Character bodies, hair and animations in `models/quaternius/` are by
+Character bodies, hair, animations, city walls and sci-fi props in `models/quaternius/` are by
 [Quaternius](https://quaternius.com), released under CC0 1.0 (licence files are
 in that folder).

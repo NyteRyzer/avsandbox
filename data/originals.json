@@ -42,17 +42,38 @@
     "belt": "#ffb45a",
     "extras": [],
     "outfit": {
-     "top": "#5a2a22",
-     "accent": "#e8913a",
-     "pants": "#2b2320",
-     "boots": "#3a201a",
-     "gloves": "#2b2320",
-     "belt": "#ffb45a",
-     "pattern": 4,
+     "wear": {
+      "suit": [
+       "#5a2a22",
+       "#2b2320"
+      ],
+      "yoke": [
+       "#e8913a",
+       "#2b2320"
+      ],
+      "tights": [
+       "#2b2320",
+       "#5a2a22"
+      ],
+      "boots": [
+       "#3a201a",
+       "#e8913a"
+      ],
+      "gauntlets": [
+       "#2b2320",
+       "#e8913a"
+      ],
+      "utility": [
+       "#3a201a",
+       "#e8913a"
+      ]
+     },
      "emblem": 1,
-     "glove": 0.4,
-     "boot_h": 0.42,
+     "mark": "#ffb45a",
      "glow": 0.8
+    },
+    "clips": {
+     "Jump": "NinjaJump_Idle"
     }
    }
   },
@@ -97,16 +118,35 @@
     "belt": "#b9e6dc",
     "extras": [],
     "outfit": {
-     "top": "#0f5a66",
-     "accent": "#b9e6dc",
-     "pants": "#0c3f4a",
-     "boots": "#0a2f38",
-     "gloves": "#0a2f38",
-     "belt": "#b9e6dc",
-     "pattern": 1,
+     "wear": {
+      "suit": [
+       "#0f5a66",
+       "#b9e6dc"
+      ],
+      "chevron": [
+       "#b9e6dc"
+      ],
+      "tights": [
+       "#0c3f4a",
+       "#b9e6dc"
+      ],
+      "boots": [
+       "#0a2f38",
+       "#b9e6dc"
+      ],
+      "gauntlets": [
+       "#0a2f38",
+       "#b9e6dc"
+      ],
+      "belt": [
+       "#b9e6dc"
+      ],
+      "cape": [
+       "#0f6a78"
+      ]
+     },
      "emblem": 3,
-     "glove": 0.45,
-     "boot_h": 0.46
+     "mark": "#b9e6dc"
     }
    }
   },
@@ -151,18 +191,40 @@
     "belt": "#c9a64a",
     "extras": [],
     "outfit": {
-     "top": "#5c4a78",
-     "accent": "#c9a64a",
-     "pants": "#2a2438",
-     "boots": "#4a3424",
-     "gloves": "#4a3424",
-     "belt": "#c9a64a",
-     "pattern": 3,
+     "wear": {
+      "shirt": [
+       "#e8e0d0"
+      ],
+      "vest": [
+       "#5c4a78",
+       "#c9a64a"
+      ],
+      "sash": [
+       "#c9a64a"
+      ],
+      "tucked": [
+       "#2a2438"
+      ],
+      "boots": [
+       "#4a3424",
+       "#6a4c34"
+      ],
+      "gloves": [
+       "#4a3424",
+       "#c9a64a"
+      ],
+      "belt": [
+       "#3a2818"
+      ]
+     },
      "emblem": 2,
-     "glove": 0.3,
-     "boot_h": 0.42
+     "mark": "#c9a64a"
     },
-    "facial": "beard"
+    "facial": "beard",
+    "clips": {
+     "Jump": "NinjaJump_Idle",
+     "Idle": "Sword_Idle"
+    }
    }
   },
   {
@@ -205,17 +267,35 @@
     "belt": "#f2ead0",
     "extras": [],
     "outfit": {
-     "top": "#3f5a2c",
-     "accent": "#d8d06a",
-     "pants": "#26301e",
-     "boots": "#26301e",
-     "gloves": "#26301e",
-     "belt": "#f2ead0",
-     "pattern": 4,
+     "wear": {
+      "suit": [
+       "#3f5a2c",
+       "#d8d06a"
+      ],
+      "yoke": [
+       "#d8d06a"
+      ],
+      "tights": [
+       "#26301e",
+       "#d8d06a"
+      ],
+      "boots": [
+       "#26301e",
+       "#d8d06a"
+      ],
+      "gauntlets": [
+       "#26301e",
+       "#d8d06a"
+      ],
+      "belt": [
+       "#d8d06a"
+      ],
+      "mask": [
+       "#d8d06a"
+      ]
+     },
      "emblem": 4,
-     "glove": 0.5,
-     "boot_h": 0.5,
-     "mask": 1.0
+     "mark": "#f2ead0"
     }
    }
   },
@@ -259,16 +339,35 @@
     "belt": "#3f8f7a",
     "extras": [],
     "outfit": {
-     "top": "#e4e0d4",
-     "accent": "#3f8f7a",
-     "pants": "#4a5058",
-     "boots": "#3f8f7a",
-     "gloves": "#4a5058",
-     "belt": "#3f8f7a",
-     "pattern": 1,
+     "wear": {
+      "under": [
+       "#30363c"
+      ],
+      "jacket": [
+       "#e4e0d4",
+       "#3f8f7a"
+      ],
+      "tights": [
+       "#4a5058",
+       "#3f8f7a"
+      ],
+      "boots": [
+       "#3f8f7a",
+       "#e4e0d4"
+      ],
+      "gloves": [
+       "#4a5058",
+       "#3f8f7a"
+      ],
+      "belt": [
+       "#3f8f7a"
+      ]
+     },
      "emblem": 2,
-     "glove": 0.25,
-     "boot_h": 0.36
+     "mark": "#3f8f7a"
+    },
+    "clips": {
+     "Jump": "NinjaJump_Idle"
     }
    }
   },
@@ -312,17 +411,42 @@
     "belt": "#d8b25a",
     "extras": [],
     "outfit": {
-     "top": "#6a4a22",
-     "accent": "#d8b25a",
-     "pants": "#2a2220",
-     "boots": "#6a4a22",
-     "gloves": "#d8b25a",
-     "belt": "#d8b25a",
-     "pattern": 2,
+     "wear": {
+      "suit": [
+       "#2a2220",
+       "#d8b25a"
+      ],
+      "vest": [
+       "#6a4a22",
+       "#d8b25a"
+      ],
+      "yoke": [
+       "#d8b25a"
+      ],
+      "tights": [
+       "#2a2220",
+       "#6a4a22"
+      ],
+      "boots": [
+       "#6a4a22",
+       "#d8b25a"
+      ],
+      "gauntlets": [
+       "#d8b25a",
+       "#6a4a22"
+      ],
+      "utility": [
+       "#6a4a22",
+       "#d8b25a"
+      ]
+     },
      "emblem": 2,
-     "glove": 0.5,
-     "boot_h": 0.52,
+     "mark": "#d8b25a",
      "glow": 0.4
+    },
+    "clips": {
+     "Jump": "NinjaJump_Idle",
+     "Idle": "Idle_FoldArms"
     }
    }
   },
@@ -366,18 +490,36 @@
     "belt": "#6f8f5a",
     "extras": [],
     "outfit": {
-     "top": "#26382e",
-     "accent": "#6f8f5a",
-     "pants": "#1a2420",
-     "boots": "#141a18",
-     "gloves": "#141a18",
-     "belt": "#6f8f5a",
-     "pattern": 5,
+     "wear": {
+      "tee": [
+       "#6f8f5a"
+      ],
+      "coat": [
+       "#26382e",
+       "#1a2420"
+      ],
+      "tucked": [
+       "#1a2420"
+      ],
+      "boots": [
+       "#141a18",
+       "#2e3a34"
+      ],
+      "gloves": [
+       "#141a18"
+      ],
+      "belt": [
+       "#141a18"
+      ]
+     },
      "emblem": 3,
-     "glove": 0.35,
-     "boot_h": 0.44
+     "mark": "#6f8f5a"
     },
-    "facial": "beard"
+    "facial": "beard",
+    "clips": {
+     "Idle": "Zombie_Idle",
+     "Walk": "Zombie_Walk_Fwd"
+    }
    }
   },
   {
@@ -421,18 +563,42 @@
     "belt": "#e07a8a",
     "extras": [],
     "outfit": {
-     "top": "#3a2248",
-     "accent": "#e07a8a",
-     "pants": "#22162c",
-     "boots": "#3a2248",
-     "gloves": "#22162c",
-     "belt": "#e07a8a",
-     "pattern": 2,
+     "wear": {
+      "suit": [
+       "#3a2248",
+       "#e07a8a"
+      ],
+      "chevron": [
+       "#e07a8a"
+      ],
+      "tights": [
+       "#22162c",
+       "#e07a8a"
+      ],
+      "boots": [
+       "#3a2248",
+       "#e07a8a"
+      ],
+      "gauntlets": [
+       "#22162c",
+       "#e07a8a"
+      ],
+      "belt": [
+       "#e07a8a"
+      ],
+      "cape": [
+       "#4a2860"
+      ],
+      "mask": [
+       "#e07a8a"
+      ]
+     },
      "emblem": 1,
-     "glove": 0.55,
-     "boot_h": 0.5,
-     "mask": 1.0,
+     "mark": "#e07a8a",
      "glow": 0.7
+    },
+    "clips": {
+     "Idle": "Idle_FoldArms"
     }
    }
   }

@@ -21,13 +21,14 @@ func _ready() -> void:
 			await test_world_smoke()
 			for name in arg.trim_prefix("only=").split(","):
 				_current = name
+				print("-- ", name)
 				if _current != "test_world_smoke":
 					await call(_current)
 			print("\n%d checks passed, %d failed." % [_passed, _failed])
 			get_tree().quit(1 if _failed > 0 else 0)
 			return
 	for test in ["test_roster_is_valid", "test_roster_has_both_sides", "test_ability_defaults_cover_roster",
-			"test_factions", "test_city_is_deterministic", "test_rig_body", "test_facades"]:
+			"test_factions", "test_city_is_deterministic", "test_rig_body", "test_facades", "test_drone_model"]:
 		_current = test
 		call(test)
 	_current = "test_world_smoke"
@@ -445,6 +446,15 @@ func _idle(n: int) -> void:
 		await get_tree().process_frame
 
 
+## Waits for `cond`, up to `limit` drawn frames. Use this for anything decided
+## in _process: a busy machine runs many physics steps per drawn frame.
+func _until(cond: Callable, limit := 120) -> void:
+	for i in limit:
+		if cond.call():
+			return
+		await get_tree().process_frame
+
+
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().physics_frame
@@ -835,15 +845,13 @@ func test_activities_extra() -> void:
 		for c in act.trapped.duplicate():
 			world.teleport_player(c.global_position + Vector3(0, 0, -1.5))
 			await _frames(2)
-			await get_tree().process_frame
-			await get_tree().process_frame
+			await _until(func() -> bool: return world.door.get("interior", "") == "rescue")
 			if world.door.get("interior", "") == "rescue":
 				world.interact()
 			check(world.carrying == c, "pick up a trapped civilian")
 			world.teleport_player(act.ambulance + Vector3(2, 0.5, 0))
-			await _frames(3)
-		await _frames(3)
-		await get_tree().process_frame
+			await _until(func() -> bool: return world.carrying == null)
+		await _until(func() -> bool: return world.events.active.is_empty())
 		check(world.events.active.is_empty(), "rescuing everyone completes the fire event")
 	world.events.start_random("chase")
 	act = world.events.active.get("custom", null)
@@ -853,12 +861,11 @@ func test_activities_extra() -> void:
 		await _frames(60)
 		check(act.car.global_position.distance_to(start) > 10.0, "and it drives")
 		act.car.hit(500.0, Vector3.ZERO, world.player)
-		await _frames(5)
+		await _until(func() -> bool: return act.robbers.size() == 2)
 		check(act.robbers.size() == 2, "wreck it and the robbers bail out")
 		for r in act.robbers:
 			r.take_damage(9999.0, world.player)
-		await _frames(5)
-		await get_tree().process_frame
+		await _until(func() -> bool: return world.events.active.is_empty())
 		check(world.events.active.is_empty(), "beat the robbers to finish the chase")
 	# Survival
 	world.survival.start()
@@ -1183,6 +1190,18 @@ func test_loadouts_and_buildings() -> void:
 	world.player.hp = 10.0
 	world.use_door({"interior": "medbay"})
 	check(world.player.hp == world.player.max_hp, "the med bay patches you up")
+	# Med kits heal a hurt player and wait for a healthy one
+	var hero: Actor = world.player
+	hero.hp = hero.max_hp - 40.0
+	world.pickups.spawn_health(hero.global_position + Vector3(0, 0.6, 0))
+	var hurt: float = hero.hp
+	await _frames(3)
+	check(hero.hp >= hurt + 25.0, "a med kit heals")
+	hero.hp = hero.max_hp
+	world.pickups.spawn_health(hero.global_position + Vector3(0, 0.6, 0))
+	await _frames(3)
+	check(world.pickups.items.any(func(it): return it.has("health")), "a med kit stays put at full health")
+	world.pickups.clear()
 	# Weapon pickups
 	world.pickups.spawn(world.player.global_position + Vector3(0, 0.6, 0), "Shotgun", 3)
 	await _frames(3)
@@ -2170,11 +2189,36 @@ func test_polish_round() -> void:
 
 ## The rigged pedestrian body: right clip for each state, and a real mesh.
 func test_rig_body() -> void:
+	var ball := SphereMesh.new()
+	var lods := RigBody._lods(ball.surface_get_arrays(0), 0)
+	check(not lods.is_empty(), "rebuilt bodies get cheaper versions for distance")
+	for action in RigBody.ACTIONS:
+		for clip in RigBody.ACTIONS[action]:
+			check(RigBody.library().has_animation(clip), "%s has its clip %s" % [action, clip])
+	for c in Game.roster:
+		for clip in c["look"].get("clips", {}).values():
+			check(RigBody.library().has_animation(clip), "%s has their clip %s" % [c["alias"], clip])
+	for piece in RigBody.CLOTHES:
+		for sex in ["male", "female"]:
+			var cut: Mesh = load("res://models/clothes/%s_%s.res" % [piece, sex])
+			check(cut != null and cut.get_aabb().size.length() > 0.05, "%s is cut for the %s body" % [piece, sex])
+	for c in Game.roster:
+		if c["look"].has("rig"):
+			for piece in RigBody.wardrobe(c["look"]):
+				check(RigBody.CLOTHES.has(piece), "%s's %s is in the wardrobe" % [c["alias"], piece])
+	for i in 60:
+		var look: Dictionary = world.population.civilian_def()["look"] if world else {}
+		if look.has("outfit"):
+			var wear := RigBody.wardrobe(look)
+			check(wear.keys().all(func(k) -> bool: return RigBody.CLOTHES.has(k)) and (wear.has("shoes") or wear.has("boots")),
+				"passers-by are fully dressed")
 	for sex in ["male", "female"]:
 		var m := CharacterModel.new()
 		add_child(m)
 		m.build({"rig": sex, "hair_style": "long", "outfit": {"top": "#446688"}})
 		check(m.rig != null and m.meshes.size() >= 3, sex + " rig has body, eyes and hair meshes")
+		check(m.rig.skeleton.has_node("tee") and m.rig.skeleton.has_node("trousers") and m.rig.skeleton.has_node("shoes"),
+			sex + " rig wears separate clothes")
 		var expect := {"Idle": [0.0, true, false], "Walk": [1.5, true, false], "Jog_Fwd": [4.0, true, false],
 			"Sprint": [9.0, true, false], "Jump": [2.0, false, false], "Death01": [0.0, true, true]}
 		for clip in expect:
@@ -2184,6 +2228,9 @@ func test_rig_body() -> void:
 		m.play("punch", 0.25, 1)
 		m.animate(0.016, 0.0, true, false, 0.0, false)
 		check(m.rig.player.current_animation == "Punch_Cross", sex + " rig throws a cross on combo step 1")
+		m.play("dodge", 0.3)
+		m.animate(0.016, 6.0, true, false, 0.0, false)
+		check(m.rig.player.current_animation == "Roll", sex + " rig rolls out of the way")
 		m.free()
 
 
@@ -2212,3 +2259,14 @@ func test_facades() -> void:
 				check(Vector2(xf.origin.x - 10.0, xf.origin.z - 12.5).length() >= Facades.DOOR_GAP, "panels leave the door clear")
 	check(with_door < count, "a door opens a gap")
 	check(Facades.layout(rect, 3.0, []).is_empty(), "sheds are left alone")
+
+
+## The Watcher Drone uses the drop-in model slot, with its own animations.
+func test_drone_model() -> void:
+	var m := CharacterModel.new()
+	add_child(m)
+	m.build({"suit": "#333333", "accent": "#333333", "skin": "#333333", "hair": "#000000", "extras": [], "model_height": 0.9}, "eye_drone")
+	check(m.custom != null and not m.meshes.is_empty(), "the drone model loads")
+	m.animate(0.016, 0.0, true, false, 0.0, false)
+	check(m._custom_anim != null and m._custom_anim.current_animation == "Idle", "the drone idles")
+	m.free()
