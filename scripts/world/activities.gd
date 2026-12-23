@@ -60,7 +60,7 @@ func start_fire(p_world, near: Vector3) -> bool:
 		fires.append({"node": _flames(fp), "hp": 3, "pos": fp})
 	total = 4
 	for k in total:
-		var pos := front + Vector3(randf_range(-r.size.x * 0.4, r.size.x * 0.4), 0.3, randf_range(-0.5, 0.5))
+		var pos := front + Vector3(r.size.x * (-0.36 + 0.24 * k) + randf_range(-0.4, 0.4), 0.3, randf_range(-0.5, 0.5))   # side by side
 		var c: Actor = world.population.spawn_civilian(pos)
 		c.brain = null
 		c.set_meta("pinned", true)

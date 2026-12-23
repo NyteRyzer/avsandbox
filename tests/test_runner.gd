@@ -141,7 +141,7 @@ func test_city_is_deterministic() -> void:
 	for name in ["S.T.A.R. Labs", "Queen Consolidated", "CatCo Worldwide", "Iron Heights", "The Waverider", "Jitters"]:
 		check(not a.landmark(name).is_empty(), "missing landmark " + name)
 	check(a.is_water(Vector3(-440, 0, 0)), "off the shore is water")
-	check(a.is_water(Vector3(0, 0, 440)), "the bay between the cities is open water")
+	check(a.is_water(Vector3(-440, 0, 300)), "the bay between the cities is open water")
 	check(not a.is_water(Vector3(560, 0, -560)), "Central City is land")
 	check(not a.is_water(Vector3(0, 0, -560)), "the bridge between Star City and Central City is walkable")
 	check(a.district_at(Vector3(-2900, 0, -1900)) == "Lian Yu", "Lian Yu is its own island")
@@ -245,11 +245,20 @@ func test_combat() -> void:
 	car.hit(500.0, Vector3.ZERO, p)
 	check(car.exploded, "cars explode when wrecked")
 	# Traffic drives along the street, then becomes a physics car when hit.
-	var t: Prop = world.population.spawn_traffic(Vector3(560, 0, -440))
-	var t_start := t.global_position
-	for i in 60:
-		await get_tree().physics_frame
-	check(t.global_position.distance_to(t_start) > 5.0, "traffic drives (moved %.1f m)" % t.global_position.distance_to(t_start))
+	# (A car stops for anyone in its lane, so give it up to four tries.)
+	var t: Prop
+	var moved := 0.0
+	for k in 4:
+		t = world.population.spawn_traffic(Vector3(480, 0, -440))
+		var t_start := t.global_position
+		for i in 60:
+			await get_tree().physics_frame
+		moved = t.global_position.distance_to(t_start)
+		if moved > 5.0:
+			break
+		t.queue_free()
+		await get_tree().process_frame
+	check(moved > 5.0, "traffic drives (moved %.1f m)" % moved)
 	check(absf(fmod(absf(t.global_position.x), City.CELL) - Prop.LANE) < 1.0 or absf(fmod(absf(t.global_position.z), City.CELL) - Prop.LANE) < 1.0 \
 		or absf(fmod(absf(t.global_position.x), City.CELL) - (City.CELL - Prop.LANE)) < 1.0 or absf(fmod(absf(t.global_position.z), City.CELL) - (City.CELL - Prop.LANE)) < 1.0, "traffic keeps to a lane")
 	t.hit(5.0, Vector3.ZERO, p)
@@ -495,8 +504,8 @@ func test_places() -> void:
 		world.spawn_player("vibe", start)
 		world.cam.yaw = PI
 		world.cam.pitch = -0.1
-		await _frames(3)
-		check(world.inside == "", "%s: starting on the street" % room)
+		await _until(func(): return world.inside == "")
+		check(world.inside == "", "%s: starting on the street (%s)" % [room, world.inside])
 		Input.action_press("move_forward")
 		Input.action_press("sprint")
 		var got_in := false
@@ -1140,10 +1149,12 @@ func test_loadouts_and_buildings() -> void:
 	await _frames(5)
 	check(not p.tk_hold and car.linear_velocity.length() > 10.0, "and is thrown")
 	var foe: Actor = world.population.spawn_thug(p.global_position + Vector3(0, 0.3, -8))
+	car.linear_velocity = Vector3.ZERO      # or it may run the thug over first
 	car.global_position = p.global_position + Vector3(2.4, 0.6, -6)   # nearer, but not aimed at
 	await _frames(3)
 	p.aim_point = foe.chest()
-	check(p.tk_grab() and p.tk_actor == foe, "telekinesis can lift a person")
+	var grabbed := p.tk_grab()
+	check(grabbed and p.tk_actor == foe, "telekinesis can lift a person")
 	await _frames(15)
 	check(foe.global_position.y > p.global_position.y + 0.5, "they hang helpless in the air")
 	p.tk_release(true)

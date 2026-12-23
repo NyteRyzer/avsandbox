@@ -494,9 +494,9 @@ func _nearest_door() -> Dictionary:
 		best = {"name": "The Waverider", "pos": ship.global_position, "interior": "waverider"}
 	# People trapped in a fire, and heroes who might join you.
 	if best.is_empty() and carrying == null:
-		for o in get_tree().get_nodes_in_group("actors"):
-			if o == player or o.global_position.distance_to(p) > 2.8:
-				continue
+		var close: Array = get_tree().get_nodes_in_group("actors").filter(func(o): return o != player and o.global_position.distance_to(p) <= 2.8)
+		close.sort_custom(func(a, b): return a.global_position.distance_squared_to(p) < b.global_position.distance_squared_to(p))
+		for o in close:
 			if o.dead:
 				if Game.player_side() == 1 and o.team in ["villain", "thug"] and not o.has_meta("inmate") and not player.civilian:
 					best = {"name": "Arrest %s (carry them to a cell)" % o.display_name, "pos": o.global_position, "interior": "arrest", "actor": o}
