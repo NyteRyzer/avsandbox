@@ -22,7 +22,8 @@ function fake(story = { mission: 0, step: 0 }) {
   save.data.story = { ...story, furthest: story.mission };
   const loop = new Loop(() => {}, () => {});
   const qte = new QTE(loop);
-  const bossFight = new BossFight(qte);
+  // As in the game: an escaped boss is despawned.
+  const bossFight = new BossFight(qte, { vanish: (b) => host.despawn(b) });
   const notes: [string, string][] = [];
   const plays: { shots: Shot[]; done: (skipped: boolean) => void }[] = [];
   const player = new Actor('green_arrow', getCharacter('green_arrow'), world, 'hero');
@@ -149,8 +150,8 @@ describe('StoryRunner', () => {
     put(player, at('Queen Consolidated'));
     runner.step(DT);
     const m = host.actors.find((a) => a.id === 'malcolm_merlyn')!;
-    applyDamage(m, 9999, null, { x: 0, y: 0, z: 0 });
-    expect(m.dead).toBe(true);
+    // Malcolm is scripted to escape and can't be killed, so fell him directly.
+    m.hp = 0; m.dead = true;
     run(runner, 7.5);
     expect(runner.chapter).toBe(1);
     run(runner, 1);
@@ -162,7 +163,10 @@ describe('StoryRunner', () => {
     put(player, at('Queen Consolidated'));
     const score = save.data.score;
     runner.step(DT);
+    // The demons die; Malcolm drops to his escape mark and gets away.
     for (const f of host.actors.filter((a) => a.side === 'villain')) applyDamage(f, 9999, null, { x: 0, y: 0, z: 0 });
+    for (let i = 0; i < 2 * 60; i++) { runner.step(DT); host.bossFight.step(DT, player); }
+    expect(host.actors.some((a) => a.id === 'malcolm_merlyn')).toBe(false);
     run(runner, 9);
     for (const id of ['spartan', 'overwatch', 'black_canary', 'speedy', 'arsenal']) expect(save.data.unlocked).toContain(id);
     expect(save.data.story).toMatchObject({ mission: 2, step: 0 });
