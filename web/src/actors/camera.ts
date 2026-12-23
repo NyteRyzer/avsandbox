@@ -14,10 +14,11 @@ export class CameraRig {
   yaw = 0;      // degrees, 0 looks along −Z
   pitch = -12;  // degrees, positive looks up
   readonly entity: pc.Entity;
-  /** True once pointer lock was refused; mouse-look then needs a held button. */
+  /** True while pointer lock is being refused; mouse-look then needs a held button. */
   dragFallback = false;
   private dragging = false;
   private dist = DIST;
+  private pending: (() => void) | null = null;
 
   constructor(app: pc.Application, private readonly world: CollisionWorld) {
     this.entity = new pc.Entity('camera');
@@ -27,11 +28,23 @@ export class CameraRig {
 
   get locked(): boolean { return typeof document !== 'undefined' && document.pointerLockElement != null; }
 
-  /** Requests pointer lock; a refusal switches to drag-look for the session. */
+  /**
+   * Requests pointer lock. A refusal switches to drag-look, but only until a
+   * later request succeeds: a browser that refuses a quick re-lock after Esc
+   * must not leave the session on drag-look. Every click asks again.
+   */
   requestLock(canvas: HTMLCanvasElement): void {
-    if (this.dragFallback || this.locked) return;
-    const deny = () => { this.dragFallback = true; };
-    document.addEventListener('pointerlockerror', deny, { once: true });
+    if (this.locked || this.pending) return;
+    const done = () => {
+      document.removeEventListener('pointerlockerror', deny);
+      document.removeEventListener('pointerlockchange', change);
+      this.pending = null;
+    };
+    const deny = () => { done(); this.dragFallback = true; };
+    const change = () => { if (this.locked) { done(); this.dragFallback = false; } };
+    this.pending = done;
+    document.addEventListener('pointerlockerror', deny);
+    document.addEventListener('pointerlockchange', change);
     try {
       const r = canvas.requestPointerLock() as unknown;
       if (r instanceof Promise) r.catch(deny);

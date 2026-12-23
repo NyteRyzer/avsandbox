@@ -152,7 +152,7 @@ export class Game implements StoryHost {
       cutscene: (lines, boss, done) => this.director.play(this.runner.bossShots(lines, boss), done),
       bark: (who, line) => this.notifier.push(`${who.name.replace(' (BOSS)', '')}: "${line}"`, '#ff6a5a'),
     });
-    this.bossFight.onDone = (id, escaped) => { this.bossBar.set(null); this.bus.emit('boss_done', { id, escaped }); };
+    this.bossFight.onDone = (id, escaped) => { this.bus.emit('boss_done', { id, escaped }); };
     this.qteView = new QteView(this.qte);
     this.bossBar = new BossBar();
     this.bus.on('qte_end', (ok) => showBanner(ok ? 'SUCCESS!' : 'MISSED!', ok ? '#60ff90' : '#ff6a6a', 1.2));
@@ -235,7 +235,6 @@ export class Game implements StoryHost {
     b.makeBoss(opts.mult ?? 2);
     this.think(b);
     this.bossFight.begin(b, opts);
-    this.bossBar.set(b);
     return b;
   }
 
@@ -428,6 +427,8 @@ export class Game implements StoryHost {
     this.fx.syncProjectiles(this.projectiles.live);
     this.fx.update(animDt);
     this.qteView.update(dt);
+    // The bar follows the fight, however it began (story step or test hook) or ended (win, escape, restart).
+    this.bossBar.set(this.bossFight.boss);
     this.bossBar.update();
     this.cutView.update();
     const cine = this.director.active;
@@ -454,6 +455,7 @@ export class Game implements StoryHost {
   /** Pause on Esc, focus loss, a hidden tab, or losing pointer lock; click to resume. */
   private hookBrowser(): void {
     this.input.attach(this.canvas);
+    this.input.dragLook = () => this.camera.dragFallback && !this.camera.locked;
     // Esc skips a cutscene (the tick sees the 'pause' press); otherwise it pauses.
     window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && !this.director.active) this.setPaused(true); });
     window.addEventListener('blur', () => this.setPaused(true));

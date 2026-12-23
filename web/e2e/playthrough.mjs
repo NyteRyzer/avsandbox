@@ -122,10 +122,11 @@ try {
   check(s.mission === 'prologue' && s.cinematic, 'the prologue opens the story');
 
   const names = { prologue: 'prologue', '0': 'rooftop', '1': 'scpd', '2': 'rescue', '3': 'radio', '4': 'demons', '5': 'queen-consolidated', '6': 'malcolm' };
-  let key = 'prologue', start = 0, r;
+  let key = 'prologue', start = 0, r, sawBossBar = false;
   const label = (r) => (r.mission === 'prologue' ? 'prologue' : r.mission === 'm01' ? String(r.stepIndex) : 'end');
   for (;;) {
     r = await page.evaluate(() => window.__bot.play(1));
+    if (r.boss && !sawBossBar) sawBossBar = await page.evaluate(() => !!document.querySelector('.cc-boss.on'));
     const now = label(r);
     if (now !== key) {
       const t = r.sim - start;
@@ -146,6 +147,7 @@ try {
   if (!failed) {
     await page.evaluate(() => window.__bot.play(3));
     s = await page.evaluate(() => window.__cc.state());
+    check(sawBossBar, 'the boss health bar shows during the Malcolm fight');
     check(s.banners.includes('MALCOLM MERLYN ESCAPED'), 'banner: MALCOLM MERLYN ESCAPED');
     check(s.notifications.includes('End of the playable slice. More of Crisis City is on the way.'), 'the end card');
     check(s.mission === 'done', `story finished (${s.mission})`);

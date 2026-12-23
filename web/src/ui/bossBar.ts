@@ -22,6 +22,7 @@ export class BossBar {
   }
 
   set(boss: Actor | null): void {
+    if (boss === this.boss) return;
     this.boss = boss;
     if (boss) {
       this.name.textContent = boss.def.name.toUpperCase();

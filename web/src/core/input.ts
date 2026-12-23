@@ -10,6 +10,9 @@ export const KEYS: Record<string, Action> = {
   KeyQ: 'special', KeyE: 'ability', KeyV: 'dodge', KeyG: 'interact', KeyB: 'block', KeyZ: 'lock_on', KeyM: 'map',
   Escape: 'pause', F1: 'toggle_hud',
 };
+/** Movement (px) that turns a drag-look press into a camera drag. */
+const DRAG_PX = 4;
+
 export const MOUSE: Record<number, Action> = { 0: 'attack', 1: 'lock_on', 2: 'secondary' };
 
 /** The key label shown for an action in prompts (QTEs, the ability bar). */
@@ -22,10 +25,20 @@ export class Input {
   private fresh = new Set<Action>();
   private dx = 0;
   private dy = 0;
+  /** True when mouse-look needs a held button (pointer lock refused). */
+  dragLook: () => boolean = () => false;
+  // In drag-look, a press waits: movement past DRAG_PX makes it a camera drag,
+  // a release before that makes it a one-frame click of its action.
+  private held0: { button: number; moved: number } | null = null;
+  private tapped: [Action, string][] = [];
 
   down(a: Action): boolean { return (this.held.get(a)?.size ?? 0) > 0; }
   pressed(a: Action): boolean { return this.fresh.has(a); }
-  endFrame(): void { this.fresh.clear(); this.dx = 0; this.dy = 0; }
+  endFrame(): void {
+    this.fresh.clear(); this.dx = 0; this.dy = 0;
+    for (const [a, src] of this.tapped) this.set(a, src, false);
+    this.tapped = [];
+  }
   mouseDelta(): { x: number; y: number } { return { x: this.dx, y: this.dy }; }
 
   /** Sets an action directly (tests and the playthrough bot). */
@@ -38,12 +51,23 @@ export class Input {
 
   mouseButton(button: number, isDown: boolean): void {
     const a = MOUSE[button];
-    if (a) this.set(a, 'mouse' + button, isDown);
+    if (!a) return;
+    if (isDown && this.dragLook()) { this.held0 = { button, moved: 0 }; return; }
+    const w = this.held0;
+    if (!isDown && w && w.button === button) {
+      this.held0 = null;
+      if (w.moved <= DRAG_PX) { this.set(a, 'tap' + button, true); this.tapped.push([a, 'tap' + button]); }
+      return;
+    }
+    this.set(a, 'mouse' + button, isDown);
   }
 
-  mouseMove(x: number, y: number): void { this.dx += x; this.dy += y; }
+  mouseMove(x: number, y: number): void {
+    this.dx += x; this.dy += y;
+    if (this.held0) this.held0.moved += Math.abs(x) + Math.abs(y);
+  }
 
-  blur(): void { this.held.clear(); }
+  blur(): void { this.held.clear(); this.held0 = null; }
 
   private set(a: Action, src: string, isDown: boolean): void {
     let s = this.held.get(a);
