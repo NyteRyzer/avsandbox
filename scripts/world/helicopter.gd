@@ -33,13 +33,6 @@ func _ready() -> void:
 		blade.material_override = dark
 		blade.rotation.y = k * PI * 0.5
 		_rotor.add_child(blade)
-	var label := Label3D.new()
-	label.text = "NEWS 6"
-	label.font_size = 64
-	label.pixel_size = 0.02
-	label.position = Vector3(1.25, 0, 0)
-	label.rotation.y = PI * 0.5
-	add_child(label)
 	_light = SpotLight3D.new()
 	_light.spot_range = 90.0
 	_light.spot_angle = 9.0

@@ -65,6 +65,8 @@ func _process(delta: float) -> void:
 		if stick.length() > 0.15:
 			yaw -= stick.x * real * 2.6
 			pitch = clampf(pitch - stick.y * real * 2.0 * (-1.0 if Game.settings["invert_y"] else 1.0), -1.45, 1.2)
+	# High up, trade close detail for depth precision, or far streets flicker.
+	camera.near = lerpf(0.08, 0.5, clampf((camera.global_position.y - 25.0) / 80.0, 0.0, 1.0))
 	rotation = Vector3(pitch, yaw, 0)
 	if target == null or not is_instance_valid(target):
 		return

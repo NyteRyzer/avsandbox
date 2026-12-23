@@ -55,7 +55,13 @@ func _ready() -> void:
 		world.waypoint = Vector3.INF
 		_refresh(), 320))
 	side.add_child(UITheme.button("Close  [M]", close, 320))
-	side.add_child(UITheme.label("Wheel: zoom  ·  drag: pan\n● gold landmark  ■ blue entrance  ■ green subway\n· orange food  · cyan vending/ATM  · blue phone\n● pink fragment  ● red mission  ● blue personal", 13, UITheme.DIM))
+	var key := RichTextLabel.new()
+	key.bbcode_enabled = true
+	key.fit_content = true
+	key.scroll_active = false
+	key.add_theme_font_size_override("normal_font_size", 13)
+	key.text = "Wheel: zoom  ·  drag: move  ·  click: waypoint\n[color=#ffd23a]●[/color] landmark   [color=#9aa0a8]●[/color] undiscovered   [color=#3aa0ff]■[/color] way in   [color=#3aff6a]■[/color] subway\n[color=#ff6a4a]●[/color] mission   [color=#3ab8ff]●[/color] personal   [color=#ff4fd8]●[/color] fragment   [color=#3affd0]●[/color] waypoint"
+	side.add_child(key)
 
 
 func toggle() -> void:
@@ -140,9 +146,11 @@ func _refresh() -> void:
 				travel_to_objective(ct), 320)
 			cb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			_list.add_child(cb)
-	for l in world.city.landmarks:
-		if l.get("interior", false):
-			continue
+	# Places you've been come first; the rest say only which district to search.
+	var places: Array = world.city.landmarks.filter(func(l): return not l.get("interior", false))
+	var seen: Array = places.filter(func(l): return _known(l))
+	seen.append_array(places.filter(func(l): return not _known(l)))
+	for l in seen:
 		var name: String = l["name"]
 		var known: bool = found.has(name) or world.place_id != "earth1"
 		var mark: Dictionary = l
@@ -191,6 +199,8 @@ func _fast_travel() -> void:
 var _zoom := 1.0
 var _pan := Vector2.ZERO
 var _dragging := false
+var _pressed_at := Vector2.INF
+var _hover: Dictionary = {}
 
 
 func _map_input(event: InputEvent) -> void:
@@ -201,9 +211,46 @@ func _map_input(event: InputEvent) -> void:
 			_zoom_at(event.position, 0.8)
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			_dragging = event.pressed
-	elif event is InputEventMouseMotion and _dragging:
-		_pan += event.relative
-		_map.queue_redraw()
+			if event.pressed:
+				_pressed_at = event.position
+			elif _pressed_at.distance_to(event.position) < 5.0:
+				_click(event.position)
+	elif event is InputEventMouseMotion:
+		if _dragging:
+			_pan += event.relative
+			_map.queue_redraw()
+		else:
+			var over := _landmark_at(event.position)
+			if over != _hover:
+				_hover = over
+				_map.queue_redraw()
+
+
+func _landmark_at(at: Vector2) -> Dictionary:
+	var best := {}
+	var best_d := 12.0
+	for l in world.city.landmarks:
+		if l.get("interior", false):
+			continue
+		var d := _to_map(l["pos"].x, l["pos"].z).distance_to(at)
+		if d < best_d:
+			best_d = d
+			best = l
+	return best
+
+
+## Click a landmark to pick it, or anywhere else to drop a waypoint there.
+func _click(at: Vector2) -> void:
+	if subway_from != "":
+		return
+	var l := _landmark_at(at)
+	if not l.is_empty():
+		_pick(l)
+		return
+	var w := _from_map(at)
+	_selected = {}
+	world.waypoint = Vector3(w.x, maxf(0.5, Terrain.height_at(w.x, w.y) + 0.5) if world.city.kind == "metro" else 0.5, w.y)
+	_refresh()
 
 
 func _zoom_at(at: Vector2, f: float) -> void:
@@ -221,14 +268,17 @@ func _zoom_at(at: Vector2, f: float) -> void:
 func _to_map(x: float, z: float) -> Vector2:
 	var bounds := Rect2(-850, -850, 1700, 1700)
 	if world.city.kind == "metro" and not world.city.islands.is_empty():
-		bounds = world.city.islands[0]["land"]
-		for isl in world.city.islands:
-			bounds = bounds.merge(isl["land"])
-		bounds = bounds.grow(250.0)
+		bounds = Rect2(-4500, -2450, 8450, 7950)
 	var span := maxf(bounds.size.x, bounds.size.y)
 	var center := bounds.get_center()
 	var s := minf(_map.size.x, _map.size.y) / span * _zoom
 	return _map.size * 0.5 + _pan + (Vector2(x, z) - center) * s
+
+
+func _from_map(at: Vector2) -> Vector2:
+	var o := _to_map(0, 0)
+	var s := _to_map(1, 0).x - o.x
+	return (at - o) / s
 
 
 func _rect(r: Rect2, color: Color) -> void:
@@ -240,21 +290,40 @@ func _rect(r: Rect2, color: Color) -> void:
 func _draw_map() -> void:
 	if world == null:
 		return
-	_map.draw_rect(Rect2(Vector2.ZERO, _map.size), Color(0.05, 0.12, 0.2))
+	_map.draw_rect(Rect2(Vector2.ZERO, _map.size), Color("#173a50"))
 	var city: City = world.city
+	var px := _to_map(1, 0).x - _to_map(0, 0).x      # screen pixels per metre
+	if city.kind == "metro":
+		var land := Terrain.map_rect()
+		var a := _to_map(land.position.x, land.position.y)
+		_map.draw_texture_rect(Terrain.map_texture(), Rect2(a, _to_map(land.end.x, land.end.y) - a), false)
+		for road in Terrain.roads:
+			var line := PackedVector2Array()
+			for q in road["pts"]:
+				line.append(_to_map(q.x, q.z))
+			_map.draw_polyline(line, Color(0, 0, 0, 0.5), maxf(3.5, 20.0 * px), true)
+			_map.draw_polyline(line, Color("#d9c27a"), maxf(1.8, 14.0 * px), true)
+		for b in city.bridges:
+			_rect(b.grow(3.0 / maxf(px, 0.01) * 0.3), Color("#d9c27a"))
+	else:
+		for isl in city.islands:
+			_rect(isl["land"], Color(0.2, 0.24, 0.2))
 	for isl in city.islands:
-		_rect(isl["land"], Color(0.2, 0.24, 0.2))
-		_rect(isl["grid"], Color(0.28, 0.3, 0.32))
-		var c: Vector2 = isl["center"]
-		_map.draw_string(ThemeDB.fallback_font, _to_map(c.x, c.y) - Vector2(60, 0), str(isl["name"]).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 120, 13, Color(1, 1, 1, 0.8))
+		_rect((isl["grid"] as Rect2).grow(8.0), Color("#8d8f90"))
+		if city.kind == "metro":
+			for i in City.N:
+				for j in City.N:
+					_rect(city._block_rect(isl["center"], i, j), Color("#4b5057"))
 	for e in city.extra_land:
-		_rect(e["rect"], Color(0.24, 0.26, 0.22))
-	for b in city.bridges:
-		_rect(b, Color(0.4, 0.4, 0.42))
+		if str(e["name"]) not in ["Lian Yu", "National City Beach"]:
+			_rect(e["rect"], Color("#6d6f6c"))
+	for g in city.parks:
+		_rect(g, Color("#5a7a42"))
 	# Building footprints, lighter the taller they are.
-	for b in city.buildings:
-		var h: float = b["h"]
-		_rect(b["rect"], Color(0.42, 0.44, 0.48).lerp(Color(0.75, 0.78, 0.84), clampf(h / 160.0, 0.0, 1.0)))
+	if px > 0.12:
+		for b in city.buildings:
+			var h: float = b["h"]
+			_rect(b["rect"], Color("#6a7077").lerp(Color("#c9d0d8"), clampf(h / 160.0, 0.0, 1.0)))
 	# Entrances, subways and street stops
 	for room in Interiors.placed:
 		if not Interiors.is_remote(room):
@@ -295,6 +364,14 @@ func _draw_map() -> void:
 	var cp: Vector3 = world.char_missions.target_pos()
 	if cp != Vector3.INF:
 		_map.draw_circle(_to_map(cp.x, cp.z), 7.0, Color("#3ab8ff"))
+	# Names: cities above their streets, country regions across the land.
+	if city.kind == "metro":
+		for reg in [["Mount Corvane", Vector2(-2950, -250)], ["The Scald", Vector2(2900, 150)], ["Reedwater", Vector2(-330, 2330)],
+				["Lantern Keys", Vector2(-250, 4720)], ["Hollow Pines", Vector2(700, -1400)], ["The Flats", Vector2(2550, 2420)], ["Lian Yu", Vector2(-2900, -2180)]]:
+			_name(str(reg[0]), _to_map(reg[1].x, reg[1].y), 14, Color("#e6e2cf"), false)
+	for isl in city.islands:
+		var g: Rect2 = isl["grid"]
+		_name(str(isl["name"]).to_upper(), _to_map(g.get_center().x, g.position.y) - Vector2(0, 9), 15, Color.WHITE, true)
 	if world.waypoint != Vector3.INF:
 		var wp: Vector3 = world.waypoint
 		_map.draw_circle(_to_map(wp.x, wp.z), 8.0, Color("#3affd0"))
@@ -303,3 +380,19 @@ func _draw_map() -> void:
 		var s := _to_map(pp.x, pp.z)
 		var f := Vector2(-sin(world.cam.yaw), -cos(world.cam.yaw))
 		_map.draw_colored_polygon(PackedVector2Array([s + f * 12.0, s + f.rotated(2.5) * 8.0, s + f.rotated(-2.5) * 8.0]), Color.WHITE)
+		_map.draw_polyline(PackedVector2Array([s + f * 12.0, s + f.rotated(2.5) * 8.0, s + f.rotated(-2.5) * 8.0, s + f * 12.0]), Color.BLACK, 1.5, true)
+	if not _hover.is_empty():
+		var hp: Vector3 = _hover["pos"]
+		_name(str(_hover["name"]) if _known(_hover) else "Undiscovered  (%s)" % _hover.get("district", ""), _to_map(hp.x, hp.z) - Vector2(0, 14), 15, Color("#ffd23a"), true)
+
+
+## Centred text sitting on `at`, on a dark plate when it has to stand out.
+func _name(text: String, at: Vector2, size: int, color: Color, plate: bool) -> void:
+	var font := ThemeDB.fallback_font
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var p := at - Vector2(w * 0.5, 0)
+	if plate:
+		_map.draw_rect(Rect2(p - Vector2(6, size), Vector2(w + 12, size + 6)), Color(0.04, 0.06, 0.09, 0.82))
+	else:
+		_map.draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4, Color(0, 0, 0, 0.7))
+	_map.draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)

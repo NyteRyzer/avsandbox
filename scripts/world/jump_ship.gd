@@ -75,15 +75,6 @@ func _build() -> void:
 	light.light_energy = 1.2
 	light.position = Vector3(0, 0, 4.4)
 	add_child(light)
-	var tag := Label3D.new()
-	tag.text = "JUMP SHIP"
-	tag.font_size = 48
-	tag.pixel_size = 0.01
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.modulate = Color("#d8e8ff")
-	tag.outline_size = 8
-	tag.position = Vector3(0, 2.2, 0)
-	add_child(tag)
 
 
 ## Swoop in from the sky and set down at `at`.

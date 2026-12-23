@@ -118,14 +118,6 @@ func _ambulance() -> void:
 	stripe.material_override = CharacterModel.mat(Color("#c82a1e"), 1.2)
 	stripe.position.y = 1.4
 	van.add_child(stripe)
-	var label := Label3D.new()
-	label.text = "AMBULANCE - BRING THEM HERE"
-	label.font_size = 64
-	label.pixel_size = 0.02
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.position.y = 3.4
-	label.modulate = Color("#ffb0b0")
-	van.add_child(label)
 
 
 func carried_drop(c: Actor) -> bool:

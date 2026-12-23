@@ -36,6 +36,7 @@ func _ready() -> void:
 	_check("Fullscreen", "fullscreen")
 	_check("Mission cutscenes", "cutscenes")
 	_check("Quick-time events in boss fights", "qte")
+	_check("Damage numbers", "damage_numbers")
 	add_child(HSeparator.new())
 	add_child(UITheme.label("CONTROLS", 22, UITheme.ACCENT))
 	var c := UITheme.label(CONTROLS_TEXT, 15, UITheme.TEXT)

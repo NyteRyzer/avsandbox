@@ -132,7 +132,6 @@ var dodge_t := 0.0
 # a takedown ([G] up close).
 var stagger := 0.0
 var staggered_t := 0.0
-var _stagger_label: Label3D = null
 var dampened_t := 0.0
 var shield_t := 0.0
 var field_t := 0.0
@@ -417,9 +416,6 @@ func _tick_status(delta: float) -> void:
 	stagger = maxf(0.0, stagger - max_hp * 0.06 * delta)
 	if staggered_t > 0.0:
 		staggered_t -= delta
-		if staggered_t <= 0.0 and _stagger_label:
-			_stagger_label.queue_free()
-			_stagger_label = null
 	combo_window = maxf(0.0, combo_window - delta)
 	if combo_window <= 0.0:
 		combo_step = 0
@@ -945,7 +941,8 @@ func tk_grab() -> bool:
 			best_score = sc
 			best = prop
 	var foe := Powers.aimed_foe(self, 30.0, 0.92)
-	if foe and (best == null or foe.global_position.distance_to(from) < best.global_position.distance_to(from)):
+	# Whichever the crosshair is closer to, not whichever is nearer.
+	if foe and (best == null or dir.dot((foe.chest() - from).normalized()) >= best_score):
 		if foe.size < 1.8 and not foe.boss:
 			tk_actor = foe
 			_tk_t = 0.0
@@ -1448,18 +1445,6 @@ func _stagger_now() -> void:
 	if world:
 		FX.ring(world, global_position + Vector3.UP * 0.2, Color("#ffd23a"), 2.4 * size, 0.35)
 		Sfx.play("slam", global_position, -8.0, 0.4)
-		if world.player and is_instance_valid(world.player) and is_hostile_to(world.player):
-			if _stagger_label == null:
-				_stagger_label = Label3D.new()
-				_stagger_label.text = "STAGGERED  ·  [G] TAKEDOWN"
-				_stagger_label.font_size = 40
-				_stagger_label.pixel_size = 0.006
-				_stagger_label.outline_size = 10
-				_stagger_label.modulate = Color("#ffd23a")
-				_stagger_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-				_stagger_label.no_depth_test = true
-				_stagger_label.position = Vector3(0, 2.6 * size, 0)
-				add_child(_stagger_label)
 
 
 

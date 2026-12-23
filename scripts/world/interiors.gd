@@ -139,20 +139,13 @@ func light(p: Vector3, color := Color(1, 0.95, 0.85), energy := 1.6, radius := 2
 	l.light_color = color
 	l.light_energy = energy
 	l.omni_range = radius
+	l.omni_attenuation = 0.45     # these are ceiling panels, not bare bulbs
 	l.shadow_enabled = false
-	l.position = _w(p)
-	city.add_child(l)
-
-
-## Labels read from their +Z side; `rot` turns them like add_box does.
-func label(text: String, p: Vector3, size := 1.2, color := Color.WHITE, rot := 0.0) -> void:
-	var l := Label3D.new()
-	l.rotation.y = rot + yaw
-	l.text = text
-	l.font_size = 128
-	l.pixel_size = size / 128.0 * 1.2
-	l.modulate = color
-	l.outline_size = 12
+	# Only so many lights can be drawn at once: rooms across town must not use
+	# them up, or the room you are standing in goes dark.
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 60.0
+	l.distance_fade_length = 10.0
 	l.position = _w(p)
 	city.add_child(l)
 
@@ -179,7 +172,6 @@ func exit_door(p: Vector3, outside: String) -> void:
 	box(p + Vector3(-DOOR_W * 0.5 - 0.15, DOOR_H * 0.5, 0), Vector3(0.3, DOOR_H, 0.4), "#5a5a5a")
 	box(p + Vector3(DOOR_W * 0.5 + 0.15, DOOR_H * 0.5, 0), Vector3(0.3, DOOR_H, 0.4), "#5a5a5a")
 	box(p + Vector3(0, DOOR_H + 0.15, 0), Vector3(DOOR_W + 0.6, 0.3, 0.4), "#5a5a5a", false)
-	label("EXIT", p + Vector3(0, DOOR_H + 0.55, 0) + inward * 0.35, 0.5, Color("#7aff8a"), PI)
 	if not remote:
 		# A gentle ramp from the street up to the room's floor.
 		var length := 3.2
@@ -247,7 +239,6 @@ func mannequin(id: String, p: Vector3, face_z := -1.0) -> void:
 	glass.metallic = 0.4
 	glass.roughness = 0.05
 	city.add_box(_w(p + Vector3(0, 1.2, 0.65 * face_z)), Vector3(1.3, 2.2, 0.05), glass, false, yaw)
-	label(str(c["alias"]).to_upper(), p + Vector3(0, 2.5, 0.7 * face_z), 0.3, Color("#d8ffd0"), 0.0 if face_z > 0.0 else PI)
 	interactable("Suit up as " + str(c["alias"]), p + Vector3(0, 0.5, 1.4 * face_z), "suit", id)
 
 
@@ -262,56 +253,96 @@ func stations(armory := true, medbay := true) -> void:
 		for k in 4:
 			box(Vector3(-x + 0.35, 0.8 + k * 0.55, z), Vector3(0.12, 0.08, 3.0), "#8a929c", false, 0.0)
 		box(Vector3(-x + 0.4, 2.9, z), Vector3(0.1, 0.25, 3.0), "#3affd0", false, 2.0)
-		label("ARMORY", Vector3(-x + 0.5, 3.3, z), 0.45, Color("#3affd0"), PI * 0.5)
 		interactable("Armory: change your loadout", Vector3(-x + 1.6, 0.5, z), "armory")
 		box(Vector3(-x + 0.4, 1.6, z - 3.2), Vector3(0.1, 1.2, 1.6), "#3affd0", false, 1.4)
-		label("TARGET DRILL", Vector3(-x + 0.5, 2.6, z - 3.2), 0.35, Color("#3affd0"), PI * 0.5)
 		interactable("Target drill: smash drones for 45 seconds", Vector3(-x + 1.6, 0.5, z - 3.2), "drill")
 	if medbay:
 		box(Vector3(x - 0.6, 0.45, z), Vector3(1.2, 0.9, 2.6), "#e8e8ec")
 		box(Vector3(x - 0.6, 0.95, z - 0.9), Vector3(1.0, 0.15, 0.6), "#ffffff")
 		box(Vector3(x - 0.05, 2.2, z), Vector3(0.1, 0.9, 0.3), "#60ff90", false, 2.0)
 		box(Vector3(x - 0.05, 2.2, z), Vector3(0.1, 0.3, 0.9), "#60ff90", false, 2.0)
-		label("MED BAY", Vector3(x - 0.5, 3.0, z), 0.45, Color("#60ff90"), -PI * 0.5)
 		interactable("Med bay: patch up", Vector3(x - 2.0, 0.5, z), "medbay")
 
 
 # --- Rooms --------------------------------------------------------------------
 
 func _star_labs() -> void:
-	# The Cortex
-	room(SIZES[id], "#d6dade", "#e8ecef", "#bfc6cc")
-	for x in [-10.0, 0.0, 10.0]:
-		light(Vector3(x, 5.2, 0), Color(0.85, 0.92, 1.0), 1.8, 22.0)
-	desk(Vector3(-3, 0, -2), 3.0)
-	desk(Vector3(3, 0, -2), 3.0)
-	desk(Vector3(0, 0, -5.5), 4.0)
-	screen(Vector3(0, 3.4, -13.6), Vector2(12, 3.4), "#1e5fbf")
-	label("S.T.A.R. LABS", Vector3(0, 3.4, -13.4), 1.3, Color("#ffffff"))
-	label("CORTEX", Vector3(-10, 4.6, -13.6), 0.6, Color("#9fd0ff"))
+	room(SIZES[id], "#7d848a", "#b9c0c6", "#9aa2a9")
+	for x in [-12.0, 0.0, 12.0]:
+		light(Vector3(x, 5.0, 6.0 if x == 0.0 else 0.0), Color(0.85, 0.92, 1.0), 1.0, 17.0)
+	# The Cortex: a round white room inside the building, open to the front and
+	# to a passage on either side, under a great ring of light.
+	var mid := Vector3(0, 0, -4.6)
+	light(mid + Vector3.UP * 4.8, Color(0.88, 0.94, 1.0), 1.9, 15.0)
+	for k in 32:
+		var a := (k + 0.5) * TAU / 32.0        # 0 is the front (+Z)
+		var turn := absf(wrapf(a, -PI, PI))
+		var at := Vector3(sin(a), 0, cos(a))
+		_ring_piece(mid + at * 3.9 + Vector3.UP * 5.6, a, Vector3(0.82, 0.12, 0.55), "#eaf4ff", 2.2)
+		_ring_piece(mid + at * 6.6 + Vector3.UP * 5.75, a, Vector3(1.36, 0.3, 0.5), "#8f979e", 0.0)
+		_ring_piece(mid + at * 5.6 + Vector3.UP * 0.02, a, Vector3(1.15, 0.03, 0.12), "#8fd0ff", 1.2)
+		if turn < 0.62 or absf(turn - PI * 0.5) < 0.24:
+			_ring_piece(mid + at * 8.2 + Vector3.UP * 5.1, a, Vector3(1.7, 1.8, 0.4), "#d5dade", 0.0, true)
+			continue
+		_ring_piece(mid + at * 8.2 + Vector3.UP * 3.0, a, Vector3(1.7, 6.0, 0.4), "#d5dade", 0.0, true)
+		_ring_piece(mid + at * 7.95 + Vector3.UP * 0.45, a, Vector3(1.62, 0.9, 0.2), "#6d757c", 0.0)
+		_ring_piece(mid + at * 7.95 + Vector3.UP * 3.95, a, Vector3(1.62, 0.07, 0.12), "#cfe8ff", 1.8)
+		if k % 2 == 0:
+			_ring_piece(mid + at * 7.94 + Vector3.UP * 2.4, a, Vector3(1.3, 2.4, 0.12), "#e8ecef", 0.0)
+	# The main desk curves round the middle, with a bank of screens.
+	for k in 13:
+		var a := PI + (k - 6) * 0.29
+		var at := Vector3(sin(a), 0, cos(a))
+		_ring_piece(mid + at * 3.3 + Vector3.UP * 0.5, a, Vector3(1.05, 0.95, 0.5), "#eef1f3", 0.0, true)
+		_ring_piece(mid + at * 3.1 + Vector3.UP * 1.0, a, Vector3(1.1, 0.07, 1.0), "#3a4046", 0.0)
+		if k % 2 == 0:
+			_ring_piece(mid + at * 3.45 + Vector3.UP * 1.45, a, Vector3(0.9, 0.55, 0.05), "#20262c", 0.0)
+			_ring_piece(mid + at * 3.41 + Vector3.UP * 1.45, a, Vector3(0.82, 0.47, 0.03), "#3a8ad8" if k % 4 == 0 else "#2a6a9a", 1.0)
 	for k in 3:
-		kit(["Prop_Locker", "Prop_Shelves_WideTall"][k % 2], Vector3(-12 + k * 2.6, 0, -13.2))
+		var a := PI + (k - 1) * 0.42
+		var at := Vector3(sin(a), 0, cos(a))
+		_ring_piece(mid + at * 7.6 + Vector3.UP * 3.0, a, Vector3(2.9, 1.7, 0.12), "#14181c", 0.0)
+		_ring_piece(mid + at * 7.52 + Vector3.UP * 3.0, a, Vector3(2.7, 1.5, 0.05), "#1e5fa8", 1.1)
+	# The suit alcove: a lit round niche with a stand, left of the screens.
+	for k in 14:
+		var b := k * TAU / 14.0
+		var centre := mid + Vector3(-5.9, 0, -5.0)
+		var tilt := Basis(Vector3.UP, 0.87) * Basis(Vector3.BACK, b)
+		city.add_box_xf(Transform3D(Basis(Vector3.UP, yaw) * tilt, _w(centre + Basis(Vector3.UP, 0.87) * Vector3(cos(b) * 1.35, 1.75 + sin(b) * 1.6, 0))), Vector3(0.1, 0.78, 0.35), _m("#cfe8ff", 2.0), false)
+	box(mid + Vector3(-5.7, 0.12, -4.8), Vector3(1.6, 0.24, 1.6), "#6d757c")
+	for k in 3:
+		kit(["Prop_Locker", "Prop_Shelves_WideTall"][k % 2], Vector3(9.6 + k * 2.4, 0, -13.2))
 	# Speed Lab treadmill along the east wall
 	box(Vector3(13, 0.25, 4), Vector3(3.0, 0.5, 9.0), "#3a3d42")
 	box(Vector3(13, 0.52, 4), Vector3(2.4, 0.04, 8.4), "#1a1a1a", false)
 	box(Vector3(13, 1.4, -0.6), Vector3(3.0, 2.0, 0.2), "#cfd4da")
-	label("SPEED LAB", Vector3(13, 3.8, 4), 0.6, Color("#ffd23a"))
 	interactable("Run into the Speed Force (treadmill)", Vector3(13, 0.5, 4), "speedforce")
 	# The Pipeline: a row of metahuman cells with blue force fields
 	for k in 4:
 		var z := -6.0 + k * 5.0
 		box(Vector3(-15.5, 1.6, z), Vector3(2.4, 3.2, 3.6), "#7a8088")
 		box(Vector3(-14.2, 1.6, z), Vector3(0.05, 2.6, 2.6), "#5ab8ff", false, 1.2)
-	label("THE PIPELINE", Vector3(-14, 4.2, 1.5), 0.6, Color("#9fd0ff"), PI * 0.5)
+		for s in 12:
+			var b := s * TAU / 12.0
+			city.add_box_xf(Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, b), _w(Vector3(-14.15, 1.6 + cos(b) * 1.55, z + sin(b) * 1.55))), Vector3(0.3, 0.3, 0.86), _m("#aab2b9"), false)
+	# Rings over the Speed Lab's track.
+	for k in 4:
+		for s in 9:
+			var b := (s - 4) * PI / 8.0
+			city.add_box_xf(Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, -b), _w(Vector3(13.0 + sin(b) * 2.3, 1.4 + cos(b) * 2.3, 1.0 + k * 2.4))), Vector3(1.0, 0.14, 0.3), _m("#d5dade" if k % 2 else "#e8b23a", 0.0 if k % 2 else 0.8), false)
 	# Cisco's Breach Room
 	box(Vector3(8, 0.1, 10), Vector3(5, 0.2, 5), "#1a2a44")
 	box(Vector3(8, 2.2, 12.2), Vector3(3.2, 4.0, 0.2), "#5ab8ff", false, 1.6)
-	label("BREACH ROOM", Vector3(8, 4.6, 12), 0.6, Color("#9fd0ff"))
 	interactable("Open a breach to another Earth", Vector3(8, 0.5, 9), "breach_room")
 	interactable("Start the Survival Simulator", Vector3(0, 0.5, -3.5), "training")
 	stations()
 	spawn(Vector3(0, 0.5, 9))
 	exit_door(Vector3(0, 0, 13.7), "S.T.A.R. Labs")
+
+
+## One piece of a ring round a point: `a` is its bearing (0 faces +Z).
+func _ring_piece(p: Vector3, a: float, size: Vector3, color: String, glow := 0.0, solid := false) -> void:
+	box(p, size, color, solid, glow, a)
 
 
 func _bunker() -> void:
@@ -325,7 +356,6 @@ func _bunker() -> void:
 	for k in 5:
 		box(Vector3(-10, 1.6 + k * 0.6, -8), Vector3(2.2, 0.06, 0.06), "#b0b0b0", false)
 	box(Vector3(-10, 3.2, -8), Vector3(2.6, 0.08, 0.08), "#e0e0e0", false)
-	label("SALMON LADDER", Vector3(-10, 4.4, -7.8), 0.4, Color("#c8ffd0"))
 	# Computer bank
 	box(Vector3(6, 0.75, -6), Vector3(7, 0.1, 1.6), "#202224")
 	for k in 3:
@@ -338,7 +368,6 @@ func _bunker() -> void:
 	box(Vector3(12, 1.4, 4), Vector3(0.4, 2.8, 4), "#3a2a1a")
 	for k in 8:
 		box(Vector3(11.8, 1.6, 2.5 + k * 0.4), Vector3(0.04, 1.6, 0.04), "#c8b090", false)
-	label("THE BUNKER", Vector3(0, 3.6, -10.8), 0.9, Color("#3aff6a"))
 	stations()
 	spawn(Vector3(0, 0.5, 0))
 	exit_door(Vector3(0, 0, 10.75), "Verdant")
@@ -352,8 +381,6 @@ func _jitters() -> void:
 	box(Vector3(0, 1.12, -5.5), Vector3(12.2, 0.06, 1.3), "#2a1a10")
 	box(Vector3(-3, 1.5, -5.6), Vector3(1.0, 0.8, 0.7), "#b0b0b0")
 	box(Vector3(0, 2.8, -7.7), Vector3(8, 1.6, 0.1), "#2a1a10", false)
-	label("JITTERS", Vector3(0, 3.1, -7.6), 0.8, Color("#ffd27a"))
-	label("COFFEE  ·  TEA  ·  THE FLASH-UCCINO", Vector3(0, 2.4, -7.6), 0.25, Color("#f0e0c0"))
 	for k in 6:
 		var p := Vector3(-6 + (k % 3) * 6.0, 0, 0 + (k / 3) * 4.5)
 		box(p + Vector3(0, 0.72, 0), Vector3(1.4, 0.06, 1.4), "#4a3020")
@@ -377,10 +404,8 @@ func _catco() -> void:
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	city.add_box(_w(Vector3(11, 2.3, -9)), Vector3(10, 4.6, 0.08), glass, true, yaw)
 	desk(Vector3(11, 0, -11.5), 3.0, 0.0, "#ffffff")
-	label("CATCO WORLDWIDE MEDIA", Vector3(0, 3.6, -12.7), 0.8, Color("#202020"))
 	# Balcony with a view (Kara's favourite spot)
 	box(Vector3(-17.6, 2.3, 0), Vector3(0.3, 4.6, 8), "#b8d8f0", false, 0.6)
-	label("BALCONY", Vector3(-17.5, 3.6, 0), 0.4, Color("#204060"), PI * 0.5)
 	interactable("Step out onto the balcony", Vector3(-16, 0.5, 0), "balcony")
 	spawn(Vector3(0, 0.5, 9))
 	exit_door(Vector3(0, 0, 12.7), "CatCo Worldwide")
@@ -393,7 +418,6 @@ func _deo() -> void:
 	light(Vector3(0, 2.0, 0), Color(0.4, 0.7, 1.0), 2.0, 10.0)
 	box(Vector3(0, 0.5, 0), Vector3(6, 1.0, 6), "#1a1e24")
 	box(Vector3(0, 1.05, 0), Vector3(5.4, 0.04, 5.4), "#4fa8ff", false, 1.8)
-	label("D.E.O.", Vector3(0, 5.6, -14.6), 1.4, Color("#bcd4ff"))
 	for k in 5:
 		screen(Vector3(-12 + k * 6.0, 3.0, -14.6), Vector2(4.5, 2.6), "#2a6aff")
 	for k in 6:
@@ -411,9 +435,9 @@ func _deo() -> void:
 func _waverider() -> void:
 	var size: Vector3 = SIZES[id]
 	var h := size.y
-	room(size, "#1e2228", "#3a4048", "#1a1d22")
+	room(size, "#6c6a66", "#7b8087", "#565b62")
 	var wall := "#363c44"
-	var amber := "#ffb04a"
+	var amber := "#ff9a30"
 	var blue := "#4fb8ff"
 	# Bulkheads: bridge | corridor and side rooms | cargo bay.
 	box(Vector3(-11.5, h * 0.5, -12), Vector3(17, h, 0.5), wall)
@@ -436,10 +460,39 @@ func _waverider() -> void:
 	# Hull ribs overhead all the way along.
 	for k in 13:
 		var z := -33.0 + k * 5.5
-		box(Vector3(0, h - 0.25, z), Vector3(size.x - 1.0, 0.5, 0.45), "#2a2f36", false)
+		box(Vector3(0, h - 0.25, z), Vector3(size.x - 1.0, 0.5, 0.45), "#565c64", false)
+		for side in [-1.0, 1.0]:
+			# Ribs lean in from the hull to the roof, so the ship reads as round.
+			box(Vector3(side * 19.5, h * 0.5, z), Vector3(0.6, h, 0.5), "#565c64", false)
+			_brace(Vector3(side * 18.4, h - 1.4, z), side * -0.72, Vector3(3.6, 0.4, 0.5), "#626972")
+	# Hull panels sloping between the ribs, with a warm light line below them.
+	for side in [-1.0, 1.0]:
+		for seg in [[-24.0, 21.0], [22.0, 19.0]]:
+			_brace(Vector3(side * 18.6, h - 1.2, seg[0]), side * -0.72, Vector3(3.6, 0.12, seg[1]), "#747b84")
+			box(Vector3(side * 19.3, 4.5, seg[0]), Vector3(0.12, 0.08, seg[1]), amber, false, 1.6)
+	# The corridor is a six-sided tunnel of bulkhead frames.
+	for k in 9:
+		var z := -11.0 + k * 2.75
+		for side in [-1.0, 1.0]:
+			_brace(Vector3(side * 2.1, h - 1.0, z), side * -0.8, Vector3(2.6, 0.24, 0.5), "#838b94")
+			if absf(absf(z) - 6.0) > 1.7:
+				box(Vector3(side * 2.7, 2.6, z), Vector3(0.24, 5.2, 0.5), "#838b94", false)
+				box(Vector3(side * 2.56, 2.6, z), Vector3(0.04, 2.2, 0.12), blue, false, 1.4)
+	# A ring of light hangs over the holo table.
+	for k in 24:
+		var a := k * TAU / 24.0
+		_ring_piece(Vector3(sin(a) * 3.2, h - 0.75, -17.0 + cos(a) * 3.2), a, Vector3(0.88, 0.14, 0.22), amber, 1.8)
+		_ring_piece(Vector3(sin(a) * 3.6, h - 0.6, -17.0 + cos(a) * 3.6), a, Vector3(1.0, 0.4, 0.4), "#565c64")
+	# Rails either side of the step up to the helm.
+	for side in [-1.0, 1.0]:
+		box(Vector3(side * 5.6, 1.05, -23.9), Vector3(6.6, 0.08, 0.1), "#8a929c", false)
+		for k in 4:
+			box(Vector3(side * (2.6 + k * 2.0), 0.55, -23.9), Vector3(0.08, 1.0, 0.08), "#8a929c", false)
 
 	# --- The bridge ---
-	light(Vector3(0, 5.5, -24), Color(0.85, 0.9, 1.0), 2.0, 22.0)
+	light(Vector3(0, 5.5, -24), Color(1.0, 0.92, 0.8), 2.6, 24.0)
+	light(Vector3(0, 5.2, -14), Color(1.0, 0.85, 0.65), 2.0, 16.0)
+	light(Vector3(0, 4.4, 2), Color(0.8, 0.9, 1.0), 1.6, 15.0)
 	light(Vector3(-12, 4.0, -28), Color(1.0, 0.75, 0.45), 1.2, 14.0)
 	light(Vector3(12, 4.0, -28), Color(1.0, 0.75, 0.45), 1.2, 14.0)
 	light(Vector3(0, 4.0, -32), Color(0.6, 0.5, 1.0), 0.9, 10.0)
@@ -452,15 +505,14 @@ func _waverider() -> void:
 		box(Vector3(-10.5 + k * 3.5, 3.6, -35.3), Vector3(0.3, 4.8, 0.3), "#1a1d22", false)
 	box(Vector3(0, 1.2, -35.3), Vector3(22.4, 0.3, 0.3), "#1a1d22", false)
 	box(Vector3(0, 6.0, -35.3), Vector3(22.4, 0.3, 0.3), "#1a1d22", false)
-	label("THE TEMPORAL ZONE", Vector3(0, 6.5, -35.2), 0.5, Color("#e0d8ff"))
 	# A raised deck for the helm.
-	box(Vector3(0, 0.15, -29), Vector3(18, 0.3, 10), "#2a2f36")
+	box(Vector3(0, 0.15, -29), Vector3(18, 0.3, 10), "#565c64")
 	box(Vector3(0, 0.31, -24.1), Vector3(18, 0.02, 0.15), amber, false, 2.0)
 	# The helm: a curved console of screens with the time drive in the middle.
 	for k in 5:
 		var a := (k - 2) * 0.32
 		var cp := Vector3(sin(a) * 6.0, 0.9, -27.0 - cos(a) * 6.0)
-		box(cp, Vector3(2.6, 1.2, 0.9), "#2a2f36", true, 0.0, -a)
+		box(cp, Vector3(2.6, 1.2, 0.9), "#565c64", true, 0.0, -a)
 		box(cp + Vector3(0, 0.62, 0), Vector3(2.3, 0.04, 0.7), blue, false, 1.8, -a)
 	box(Vector3(0, 1.3, -32.6), Vector3(0.5, 1.6, 0.5), "#c9a24e", false, 0.6)
 	interactable("Take the helm (fly the Waverider)", Vector3(0, 0.5, -29.5), "helm")
@@ -470,14 +522,17 @@ func _waverider() -> void:
 		var a := (k - 2.5) * 0.48
 		_ship_chair(Vector3(sin(a) * 7.5, 0.3, -27.5 + cos(a) * 4.0 - 4.0), "#3a3f46", 1.0)
 	# Gideon's holo table: rings of the timeline turning over it.
-	box(Vector3(0, 0.5, -17), Vector3(3.6, 1.0, 3.6), "#2a2f36")
-	box(Vector3(0, 1.02, -17), Vector3(3.2, 0.04, 3.2), amber, false, 1.6)
+	box(Vector3(0, 0.5, -17), Vector3(3.6, 1.0, 3.6), "#565c64")
+	box(Vector3(0, 1.02, -17), Vector3(3.2, 0.04, 3.2), "#26303a", false)
+	for side in [-1.0, 1.0]:
+		box(Vector3(side * 1.5, 1.05, -17), Vector3(0.08, 0.04, 3.1), amber, false, 1.4)
+		box(Vector3(0, 1.05, -17 + side * 1.5), Vector3(3.1, 0.04, 0.08), amber, false, 1.4)
 	for k in 3:
 		box(Vector3(0, 1.6 + k * 0.45, -17), Vector3(2.6 - k * 0.7, 0.04, 0.04), amber, false, 2.4, k * 1.05)
 		box(Vector3(0, 1.6 + k * 0.45, -17), Vector3(0.04, 0.04, 2.6 - k * 0.7), amber, false, 2.4, k * 1.05)
 	interactable("Ask Gideon to plot a course through time", Vector3(0, 0.5, -14.8), "time_console")
 	# Navigation: Gideon flies the ship to any of the cities.
-	box(Vector3(7.5, 0.6, -17.0), Vector3(1.6, 1.2, 1.0), "#2a2f36")
+	box(Vector3(7.5, 0.6, -17.0), Vector3(1.6, 1.2, 1.0), "#565c64")
 	box(Vector3(7.5, 1.22, -17.0), Vector3(1.4, 0.04, 0.8), blue, false, 2.0)
 	interactable("Navigation: ask Gideon to fly the ship to another city", Vector3(7.5, 0.5, -15.8), "nav_console")
 	# Gideon herself: an amber interface on the port bulkhead.
@@ -491,7 +546,6 @@ func _waverider() -> void:
 	gmi.position = _w(Vector3(-19.2, 3.4, -22))
 	gmi.scale = Vector3(0.3, 1, 1)
 	city.add_child(gmi)
-	label("GIDEON", Vector3(-19.4, 5.3, -22), 0.45, Color("#ffd27a"), PI * 0.5)
 	for side in [-1.0, 1.0]:
 		screen(Vector3(side * 19.6, 2.6, -16), Vector2(3.0, 1.8), "#2a6aff", -side * PI * 0.5)
 		screen(Vector3(side * 19.6, 2.6, -28), Vector2(3.0, 1.8), "#3a8aff", -side * PI * 0.5)
@@ -515,7 +569,6 @@ func _waverider() -> void:
 	gl.material_override = _m("#3a6a8a", 0.2)
 	gl.position = _w(Vector3(-13.0, 1.2, -7.5))
 	city.add_child(gl)
-	label("RIP'S STUDY", Vector3(-11.5, 5.4, -11.6), 0.5, Color("#ffd8a0"))
 
 	# --- Med bay (port, aft) ---
 	light(Vector3(-11.5, 4.5, 6), Color(0.75, 1.0, 0.85), 1.6, 12.0)
@@ -527,20 +580,17 @@ func _waverider() -> void:
 		box(Vector3(-16.6, 2.0, mz), Vector3(0.12, 2.2, 0.12), "#8a929c", false)
 	box(Vector3(-19.6, 2.4, 6), Vector3(0.1, 0.9, 0.3), "#60ff90", false, 2.0)
 	box(Vector3(-19.6, 2.4, 6), Vector3(0.1, 0.3, 0.9), "#60ff90", false, 2.0)
-	label("MED BAY", Vector3(-11.5, 5.4, 11.6), 0.5, Color("#9affb0"), PI)
 	interactable("Med bay: patch up", Vector3(-12.0, 0.5, 6.0), "medbay")
 
 	# --- Fabricator and galley (starboard, forward) ---
 	light(Vector3(11.5, 4.5, -6), Color(0.8, 0.9, 1.0), 1.5, 12.0)
-	box(Vector3(18.6, 2.2, -8), Vector3(1.6, 4.4, 3.0), "#2a2f36")
+	box(Vector3(18.6, 2.2, -8), Vector3(1.6, 4.4, 3.0), "#565c64")
 	box(Vector3(17.75, 2.0, -8), Vector3(0.1, 1.6, 1.8), "#3affd0", false, 2.0)
-	label("FABRICATOR", Vector3(17.6, 4.8, -8), 0.45, Color("#a0fff0"), -PI * 0.5)
 	interactable("Fabricator: make a new loadout", Vector3(16.0, 0.5, -8), "armory")
 	box(Vector3(14, 0.5, -2.0), Vector3(8.0, 1.0, 1.0), "#5a626c")
 	box(Vector3(14, 1.02, -2.0), Vector3(8.0, 0.04, 1.0), "#c8ccd2")
 	for k in 4:
 		box(Vector3(11.0 + k * 1.9, 1.15, -2.0), Vector3(0.14, 0.22, 0.14), ["#f0f0f0", "#c83a2a", "#2a5aa8", "#e8c84a"][k], false)
-	label("GALLEY", Vector3(14, 3.0, -1.6), 0.4, Color("#ffe0b0"), PI)
 
 	# --- Training room (starboard, aft) ---
 	light(Vector3(11.5, 4.5, 6), Color(0.7, 0.95, 1.0), 1.4, 12.0)
@@ -552,7 +602,6 @@ func _waverider() -> void:
 	box(Vector3(11.5, 0.02, 6), Vector3(7.0, 0.04, 7.0), "#2a3a4a", false)
 	box(Vector3(11.5, 0.05, 6), Vector3(6.6, 0.02, 0.1), "#3affd0", false, 1.6)
 	box(Vector3(11.5, 0.05, 6), Vector3(0.1, 0.02, 6.6), "#3affd0", false, 1.6)
-	label("TRAINING", Vector3(11.5, 5.4, 11.6), 0.5, Color("#a0fff0"), PI)
 	interactable("Target drill: smash drones for 45 seconds", Vector3(11.5, 0.5, 6.0), "drill")
 
 	# --- Cargo bay, the Jump Ship and the brig ---
@@ -560,7 +609,7 @@ func _waverider() -> void:
 	light(Vector3(-10, 4.0, 26), Color(0.6, 0.8, 1.0), 1.2, 14.0)
 	light(Vector3(13, 3.0, 24), Color(0.4, 0.7, 1.0), 1.4, 12.0)
 	# The Jump Ship on its pad.
-	box(Vector3(-10, 0.05, 25), Vector3(10, 0.1, 12), "#2a2f36")
+	box(Vector3(-10, 0.05, 25), Vector3(10, 0.1, 12), "#565c64")
 	box(Vector3(-10, 0.07, 25), Vector3(9.4, 0.04, 0.12), amber, false, 1.6)
 	box(Vector3(-10, 1.6, 25), Vector3(3.2, 2.2, 7.0), "#a7aeb6")
 	box(Vector3(-10, 2.1, 21.2), Vector3(2.4, 1.2, 1.4), "#a7aeb6")
@@ -568,7 +617,6 @@ func _waverider() -> void:
 	for side in [-1.0, 1.0]:
 		box(Vector3(-10 + side * 3.0, 1.2, 26), Vector3(3.0, 0.3, 3.4), "#a7aeb6", true, 0.0, side * 0.25)
 		box(Vector3(-10 + side * 1.0, 1.4, 28.7), Vector3(0.9, 0.9, 0.3), "#6ad0ff", false, 2.0)
-	label("JUMP SHIP", Vector3(-10, 4.0, 25), 0.6, Color("#d8e8ff"))
 	interactable("Take the Jump Ship back down to the city", Vector3(-6.0, 0.5, 25.0), "jump_ship_out")
 	# The brig: two cells with glowing force fields.
 	for k in 2:
@@ -576,12 +624,16 @@ func _waverider() -> void:
 		box(Vector3(18.0, h * 0.5, cz - 2.6), Vector3(4.0, h, 0.3), wall)
 		box(Vector3(16.0, 1.6, cz), Vector3(0.1, 3.2, 4.8), "#4fb8ff", false, 1.4)
 	box(Vector3(18.0, h * 0.5, 29.4), Vector3(4.0, h, 0.3), wall)
-	label("BRIG", Vector3(15.8, 4.2, 21), 0.6, Color("#9fd0ff"), -PI * 0.5)
 	# Cargo.
 	for k in 6:
 		kit(["Prop_Crate", "Prop_Crate_Tarp"][k % 2], Vector3(6.0 + (k % 3) * 1.8, (k / 3) * 1.5, 32.5), 0.0, Vector3.ONE * 0.95)
 	spawn(Vector3(0, 0.5, 31))
 	exit_door(Vector3(0, 0, size.z * 0.5 - 0.25), "The Waverider")
+
+
+## A beam or panel leaning in the X-Y plane by `lean` radians.
+func _brace(p: Vector3, lean: float, size: Vector3, color: String) -> void:
+	city.add_box_xf(Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, lean), _w(p)), size, _m(color), false)
 
 
 ## A seat for the bridge: a padded seat and back with the crew's harness.
@@ -607,9 +659,7 @@ func _batcave() -> void:
 		screen(Vector3(-6 + k * 3.0, 2.6, -10.4), Vector2(2.8, 1.7), "#2a5aff")
 	screen(Vector3(0, 5.2, -10.6), Vector2(8.0, 2.2), "#1e3a9a")
 	box(Vector3(0, 7.2, -12.6), Vector3(3.6, 1.4, 0.2), "#c8102e", false, 1.5)
-	label("WAYNE ENTERPRISES", Vector3(0, 5.2, -10.4), 0.6, Color("#ffffff"))
 	mannequin("batwoman", Vector3(-11, 0.2, 2), 1.0)
-	label("THE BATCAVE", Vector3(-11, 3.6, -1), 0.7, Color("#ffd23a"))
 	# A car on its turntable
 	box(Vector3(9, 0.1, 4), Vector3(9, 0.2, 9), "#3a3a40")
 	box(Vector3(9, 0.9, 4), Vector3(2.6, 1.0, 6.0), "#101014")
@@ -638,10 +688,8 @@ func _kent_barn() -> void:
 	# The ship that brought Kal-El, and the suits
 	box(Vector3(6, 0.6, 6), Vector3(2.4, 1.2, 3.6), "#c8ccd4")
 	box(Vector3(6, 1.25, 6), Vector3(1.8, 0.1, 2.8), "#7ad0ff", false, 1.5)
-	label("THE SHIP FROM KRYPTON", Vector3(6, 2.4, 6), 0.4, Color("#bfe8ff"))
 	mannequin("superman", Vector3(-3, 0.2, -12.5), 1.0)
 	mannequin("supergirl", Vector3(0.5, 0.2, -12.5), 1.0)
-	label("KENT FARM", Vector3(0, 6.0, -14.6), 0.9, Color("#ffe0a0"))
 	spawn(Vector3(0, 0.5, 10))
 	exit_door(Vector3(0, 0, 13.75), "Kent Farm")
 
@@ -668,7 +716,6 @@ func _jsa_hq() -> void:
 		var ang := k * TAU / 8.0
 		box(Vector3(cos(ang) * 3.8, 0.5, -2 + sin(ang) * 3.8), Vector3(0.7, 1.0, 0.7), "#2a1e16", true, 0.0, -ang)
 	box(Vector3(0, 0.99, -2), Vector3(1.6, 0.02, 1.6), "#e6b422", false, 0.8)
-	label("JUSTICE SOCIETY OF AMERICA", Vector3(0, 4.6, -11.6), 0.9, Color("#ffd23a"))
 	box(Vector3(0, 4.6, -11.85), Vector3(12, 1.2, 0.2), "#1d3fa8", false, 0.3)
 	# The trophy wall: suits of the JSA.
 	var suits := ["stargirl", "starman", "wildcat", "hourman", "dr_midnite", "dr_fate", "green_lantern", "hawkman"]
@@ -677,10 +724,8 @@ func _jsa_hq() -> void:
 	# The Thunderbolt's pen, Fate's helmet case and the Cosmic Converter Belt.
 	box(Vector3(-11, 1.0, 4), Vector3(1.4, 2.0, 1.4), "#2a1e16")
 	box(Vector3(-11, 2.2, 4), Vector3(0.7, 0.7, 0.7), "#d8a21e", false, 0.6)
-	label("HELMET OF FATE", Vector3(-11, 3.0, 4), 0.3, Color("#ffd23a"))
 	box(Vector3(11, 1.0, 4), Vector3(1.4, 2.0, 1.4), "#2a1e16")
 	box(Vector3(11, 2.1, 4), Vector3(0.9, 0.18, 0.4), "#c8102e", false, 0.4)
-	label("COSMIC CONVERTER BELT", Vector3(11, 3.0, 4), 0.3, Color("#ffd23a"))
 	interactable("Call the Justice Society (recruit three members)", Vector3(0, 0.5, 2.5), "jsa_rollcall")
 	interactable("Start the Survival Simulator", Vector3(6, 0.5, 6), "training")
 	stations()
@@ -708,7 +753,6 @@ func _queen_consolidated() -> void:
 	light(Vector3(8, 6, 0), Color(1, 0.98, 0.92), 1.6, 20.0)
 	box(Vector3(0, 0.6, -2), Vector3(8, 1.2, 1.4), "#1a1a1e")
 	box(Vector3(0, 1.25, -2), Vector3(8.2, 0.1, 1.6), "#c8c8c0")
-	label("QUEEN CONSOLIDATED", Vector3(0, 5.0, -12.6), 1.0, Color("#3aff6a"))
 	box(Vector3(0, 5.0, -12.85), Vector3(14, 1.4, 0.2), "#1a2a1e", false, 0.4)
 	for x in [-12.0, 12.0]:
 		box(Vector3(x, 3.5, -6), Vector3(1.0, 7.0, 1.0), "#c8c8c0")
@@ -719,7 +763,6 @@ func _queen_consolidated() -> void:
 	# Elevator
 	box(Vector3(10, 2.0, -12.7), Vector3(3.6, 4.0, 0.3), "#8a929c")
 	box(Vector3(10, 4.3, -12.6), Vector3(1.6, 0.3, 0.1), "#ffd23a", false, 2.0)
-	label("ELEVATOR TO THE ROOF", Vector3(10, 4.8, -12.4), 0.35, Color("#ffe8a0"))
 	interactable("Take the elevator to the roof", Vector3(10, 0.5, -10.5), "elevator", id)
 	spawn(Vector3(0, 0.5, 9))
 	exit_door(Vector3(0, 0, 12.75), "Queen Consolidated")
@@ -733,18 +776,15 @@ func _ccpd() -> void:
 	light(Vector3(8, 5, 0), Color(1, 0.95, 0.85), 1.5, 20.0)
 	for k in 6:
 		desk(Vector3(-9.0 + (k % 3) * 5.0, 0, -2.0 + (k / 3) * 5.0), 2.2, 0.0, "#3a8aff")
-	label("DET. J. WEST", Vector3(-9, 1.6, -2.8), 0.25, Color("#ffffff"))
 	# Crime lab, up the stairs at the back.
 	box(Vector3(8, 1.6, -9), Vector3(14, 0.3, 8), "#4a4a46")
 	for k in 6:
 		box(Vector3(-0.5 + k * 0.6, 0.15 + k * 0.27, -5.8), Vector3(1.0, 0.3, 1.6), "#4a4a46")
 	box(Vector3(8, 2.3, -10), Vector3(6, 1.2, 1.2), "#e8e8ec")
 	screen(Vector3(8, 3.4, -12.6), Vector2(5, 2), "#ffd23a")
-	label("CSI BARRY ALLEN - CRIME LAB", Vector3(8, 4.8, -12.6), 0.4, Color("#ffd23a"))
 	# Holding cell for anyone you bring in.
 	for b in 7:
 		box(Vector3(-13.5 + b * 0.5, 1.6, -9.5), Vector3(0.1, 3.2, 0.1), "#5a5f68")
-	label("HOLDING - BRING ARRESTS HERE", Vector3(-12, 3.6, -9.4), 0.35, Color("#bcd4ff"))
 	stations(false, true)
 	spawn(Vector3(0, 0.5, 9))
 	exit_door(Vector3(0, 0, 12.75), "CCPD")
@@ -754,14 +794,11 @@ func _l_corp() -> void:
 	room(SIZES[id], "#e8e8ec", "#b8c4d0", "#f0f0f4")
 	light(Vector3(0, 6, 0), Color(0.95, 0.98, 1.0), 1.8, 24.0)
 	box(Vector3(0, 0.6, -3), Vector3(7, 1.2, 1.4), "#2a2a2e")
-	label("L-CORP", Vector3(0, 5.0, -12.6), 1.2, Color("#5a6a7a"))
 	# Lena's lab: a lead-lined case and a kryptonite sample under glass.
 	box(Vector3(-9, 0.8, -8), Vector3(5, 1.6, 2.4), "#c8ccd4")
 	box(Vector3(-9, 1.9, -8), Vector3(1.0, 0.6, 1.0), "#6bff6b", false, 2.5)
-	label("KRYPTONITE - HANDLE WITH CARE", Vector3(-9, 2.8, -8), 0.3, Color("#6bff6b"))
 	screen(Vector3(-9, 3.4, -12.6), Vector2(5, 2), "#6bff6b")
 	box(Vector3(10, 2.0, -12.7), Vector3(3.6, 4.0, 0.3), "#8a929c")
-	label("ELEVATOR TO THE ROOF", Vector3(10, 4.8, -12.4), 0.35, Color("#2a3a4a"))
 	interactable("Take the elevator to the roof", Vector3(10, 0.5, -10.5), "elevator", id)
 	stations(true, true)
 	spawn(Vector3(0, 0.5, 9))
@@ -776,8 +813,6 @@ func _iron_heights() -> void:
 	_cells()
 	box(Vector3(0, 0.6, -10), Vector3(6, 1.2, 1.4), "#2a2a2e")
 	screen(Vector3(0, 2.4, -10.8), Vector2(4, 1.4), "#3a8aff")
-	label("IRON HEIGHTS PENITENTIARY - META WING", Vector3(0, 5.0, -14.6), 0.7, Color("#ffb0a0"))
-	label("Heroes: bring in knocked-out villains (G to carry).  Villains: open the cells.", Vector3(0, 3.6, -14.6), 0.3, Color("#ffd8c8"))
 	spawn(Vector3(0, 0.5, 11))
 	exit_door(Vector3(0, 0, 14.75), "Iron Heights")
 
@@ -787,8 +822,6 @@ func _arkham() -> void:
 	light(Vector3(0, 5, -4), Color(0.8, 1.0, 0.85), 1.2, 20.0)
 	light(Vector3(0, 5, 6), Color(0.8, 1.0, 0.85), 1.0, 20.0)
 	_cells()
-	label("ARKHAM ASYLUM", Vector3(0, 5.0, -13.6), 0.9, Color("#c8e0c0"))
-	label("Heroes: bring them back.  Villains: let them out.", Vector3(0, 3.8, -13.6), 0.3, Color("#d8f0d0"))
 	box(Vector3(0, 0.6, -9), Vector3(5, 1.2, 1.4), "#2a2a2e")
 	spawn(Vector3(0, 0.5, 10))
 	exit_door(Vector3(0, 0, 13.75), "Arkham Asylum")
@@ -801,9 +834,7 @@ func _garfield() -> void:
 	for k in 12:
 		box(Vector3(-15.4, 1.0, -10.0 + k * 1.2), Vector3(0.6, 2.0, 1.1), "#2a6a9a" if k % 2 else "#2a5a8a")
 	desk(Vector3(9, 0, -8), 2.6, 0.0, "#ffd27a")
-	label("PRINCIPAL J. PIERCE", Vector3(9, 2.0, -9.2), 0.3, Color("#ffffff"))
 	mannequin("black_lightning", Vector3(13, 0.2, -10.5), 1.0)
-	label("GARFIELD HIGH - HOME OF THE PANTHERS", Vector3(0, 4.0, -11.6), 0.6, Color("#ffe0a0"))
 	stations(true, true)
 	spawn(Vector3(0, 0.5, 8))
 	exit_door(Vector3(0, 0, 11.75), "Garfield High")

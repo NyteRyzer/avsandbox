@@ -837,7 +837,7 @@ func _draw_marker(cam: Camera3D, o: Array) -> void:
 		var side := Vector2(-n.y, n.x) * 7.0
 		overlay.draw_colored_polygon(PackedVector2Array([tip, sp + n * (r + 2.0) + side, sp + n * (r + 2.0) - side]), col)
 	var font := ThemeDB.fallback_font
-	var text := "%s  %s" % [o[2], ("%.1f km" % (dist / 1000.0)) if dist >= 1000.0 else ("%d m" % int(dist))]
+	var text := ("%.1f km" % (dist / 1000.0)) if dist >= 1000.0 else ("%d m" % int(dist))
 	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	var tp := sp + Vector2(-w * 0.5, r + 20.0)
 	tp.x = clampf(tp.x, 6.0, size.x - w - 6.0)

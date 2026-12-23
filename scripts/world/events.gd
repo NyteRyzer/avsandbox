@@ -255,18 +255,6 @@ func _spawn_marker(pos: Vector3, color: Color, title: String) -> void:
 	beam.position = Vector3(0, 200.0, 0)
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_marker.add_child(beam)
-	var label := Label3D.new()
-	label.text = title
-	label.font_size = 64
-	label.outline_size = 12
-	# Same size on screen near or far, so it never fills the view up close.
-	label.fixed_size = true
-	label.pixel_size = 0.0009
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.modulate = color.lightened(0.4)
-	label.position = Vector3(0, 14, 0)
-	label.no_depth_test = true
-	_marker.add_child(label)
 
 
 func _clear_marker() -> void:

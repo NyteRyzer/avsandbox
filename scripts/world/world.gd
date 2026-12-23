@@ -375,6 +375,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_keep_above_ground()
 	style.tick(delta / maxf(Engine.time_scale, 0.01))
 	if not _held_notes.is_empty() and not cinematic:
 		_held_t -= delta
@@ -867,9 +868,6 @@ func takedown(o: Actor) -> void:
 	player.velocity = Vector3.ZERO
 	o.stun_t = 2.0
 	o.staggered_t = 0.0
-	if o._stagger_label:
-		o._stagger_label.queue_free()
-		o._stagger_label = null
 	var moves := ["uppercut", "spin_kick", "heavy", "kick"]
 	player.model.play(moves[randi() % moves.size()], 0.5)
 	Game.start_slowmo(0.7)
@@ -1287,7 +1285,7 @@ func open_breach(id: String) -> void:
 	fwd.y = 0.0
 	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
 	var base := player.global_position + fwd * 4.0
-	var portal := BreachPortal.new().setup(self, id, BREACH_COLOR, str(Multiverse.dest(id)["name"]))
+	var portal := BreachPortal.new().setup(self, id, BREACH_COLOR)
 	add_child(portal)
 	portal.global_position = Vector3(base.x, player.global_position.y + 2.0, base.z)
 	portal.look_at(Vector3(player.global_position.x, portal.global_position.y, player.global_position.z), Vector3.UP)
@@ -1425,7 +1423,7 @@ func travel_to(id: String, how := "breach") -> void:
 		var fwd := player.forward()
 		fwd.y = 0.0
 		fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
-		var exit := BreachPortal.new().setup(self, id, BREACH_COLOR, "", true)
+		var exit := BreachPortal.new().setup(self, id, BREACH_COLOR, true)
 		add_child(exit)
 		exit.global_position = player.global_position - fwd * 1.0 + Vector3.UP * 2.0
 		exit.look_at(exit.global_position + fwd, Vector3.UP)
@@ -1633,3 +1631,14 @@ func teleport_player(pos: Vector3) -> void:
 	player.flying = false
 	cam.global_position = pos + Vector3.UP * 1.6
 	FX.portal(self, player.chest(), Color("#4fa8ff"))
+
+
+## Catches a player who slips under the land (a hard landing on a steep slope).
+func _keep_above_ground() -> void:
+	if player == null or not is_instance_valid(player) or inside != "" or city == null or city.kind != "metro":
+		return
+	var p := player.global_position
+	var ground := Terrain.height_at(p.x, p.z)
+	if ground > -0.2 and p.y < ground - 6.0:
+		player.global_position.y = ground + 1.5
+		player.velocity = Vector3.ZERO

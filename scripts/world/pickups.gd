@@ -72,14 +72,6 @@ func spawn(pos: Vector3, weapon_name: String, ammo: int) -> void:
 		body.material_override = CharacterModel.mat(Color("#c9ced4"), 0.6)
 		n.add_child(body)
 	n.add_child(_halo(Color("#ffd23a")))
-	var l := Label3D.new()
-	l.text = "%s (%d)" % [weapon_name, ammo]
-	l.font_size = 48
-	l.pixel_size = 0.01
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.position.y = 0.6
-	l.modulate = Color("#ffe8a0")
-	n.add_child(l)
 	items.append({"node": n, "weapon": weapon, "ammo": ammo, "life": 40.0})
 
 

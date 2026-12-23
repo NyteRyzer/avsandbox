@@ -33,6 +33,10 @@ func _ready() -> void:
 		call(test)
 	_current = "test_world_smoke"
 	await test_world_smoke()
+	_current = "test_terrain"
+	await test_terrain()
+	_current = "test_no_floating_words"
+	await test_no_floating_words()
 	_current = "test_combat"
 	await test_combat()
 	_current = "test_player_input"
@@ -136,7 +140,7 @@ func test_city_is_deterministic() -> void:
 	check(a.landmarks.size() >= 12, "expected landmarks, got %d" % a.landmarks.size())
 	for name in ["S.T.A.R. Labs", "Queen Consolidated", "CatCo Worldwide", "Iron Heights", "The Waverider", "Jitters"]:
 		check(not a.landmark(name).is_empty(), "missing landmark " + name)
-	check(a.is_water(Vector3(560 + City.LAND + 10, 0, -300)), "beyond the land is water")
+	check(a.is_water(Vector3(-440, 0, 0)), "off the shore is water")
 	check(a.is_water(Vector3(0, 0, 440)), "the bay between the cities is open water")
 	check(not a.is_water(Vector3(560, 0, -560)), "Central City is land")
 	check(not a.is_water(Vector3(0, 0, -560)), "the bridge between Star City and Central City is walkable")
@@ -609,7 +613,9 @@ func test_driving() -> void:
 	world.interact()
 	check(world.vehicle == car and car.player_driven, "G gets behind the wheel")
 	var start := car.global_position
-	await _hold("move_forward", 90)
+	for k in 5:
+		if car.global_position.distance_to(start) <= 15.0:
+			await _hold("move_forward", 30)
 	check(car.global_position.distance_to(start) > 15.0, "the car drives (%.0f m)" % car.global_position.distance_to(start))
 	check(car.speed_kmh() > 40.0, "and picks up speed (%.0f km/h)" % car.speed_kmh())
 	check(world.player.global_position.distance_to(car.global_position) < 2.0, "the driver rides along")
@@ -1000,7 +1006,7 @@ func test_space_glide_missions() -> void:
 	var c0: Vector2 = City.ISLAND_CENTERS[0]
 	var c1: Vector2 = City.ISLAND_CENTERS[1]
 	check(c0.distance_to(c1) >= 2000.0, "the cities are 2 km apart")
-	check(world.city.bridges.size() >= 7, "long bridges join them")
+	check(world.city.bridges.size() >= 4 and Terrain.roads.size() >= 12, "bridges and highways join them")
 	# Batwoman glides.
 	world.spawn_player("batwoman", Vector3(560, 60.0, -440))
 	var p: Actor = world.player
@@ -1134,6 +1140,7 @@ func test_loadouts_and_buildings() -> void:
 	await _frames(5)
 	check(not p.tk_hold and car.linear_velocity.length() > 10.0, "and is thrown")
 	var foe: Actor = world.population.spawn_thug(p.global_position + Vector3(0, 0.3, -8))
+	car.global_position = p.global_position + Vector3(2.4, 0.6, -6)   # nearer, but not aimed at
 	await _frames(3)
 	p.aim_point = foe.chest()
 	check(p.tk_grab() and p.tk_actor == foe, "telekinesis can lift a person")
@@ -1559,7 +1566,7 @@ func test_breach_and_new_features() -> void:
 	await _idle(2)
 	p.hp = 10.0
 	p.global_position = crate.global_position
-	await _idle(2)
+	await _until(func(): return world.side_jobs.drop == null)
 	check(world.side_jobs.drop == null and p.hp == p.max_hp, "opening a supply drop heals you")
 	world.clear_npcs()
 	# Help request: fetch the cat from the roof.
@@ -2270,3 +2277,58 @@ func test_drone_model() -> void:
 	m.animate(0.016, 0.0, true, false, 0.0, false)
 	check(m._custom_anim != null and m._custom_anim.current_animation == "Idle", "the drone idles")
 	m.free()
+
+
+## The land around the cities: one mesh, one collision, one map.
+func test_terrain() -> void:
+	for row in Terrain.REGIONS:
+		check(row.length() == 43, "every map row is 43 letters")
+	var space := world.get_world_3d().direct_space_state
+	await get_tree().physics_frame
+	var r := RandomNumberGenerator.new()
+	r.seed = 5
+	var tried := 0
+	var solid := 0
+	while tried < 120:
+		var x := r.randf_range(-4000.0, 3800.0)
+		var z := r.randf_range(-2300.0, 4400.0)
+		if Terrain.height_at(x, z) < 0.5 or Terrain.plate_distance(x, z) < 30.0 or Terrain.road_distance(x, z) < 30.0:
+			continue
+		tried += 1
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, 400, z), Vector3(x, -20, z), Game.LAYER_WORLD))
+		if not hit.is_empty() and hit["position"].y > Terrain.height_at(x, z) - 4.0:
+			solid += 1
+		else:
+			print("  gap at %.0f, %.0f (ground %.1f): %s" % [x, z, Terrain.height_at(x, z), hit.get("position")])
+	check(solid == tried, "the countryside is solid ground (%d of %d)" % [solid, tried])
+	# Every highway can be walked, end to end, without a hole, a wall or water.
+	var last := ""
+	for road in Terrain.roads:
+		var pts: PackedVector3Array = road["pts"]
+		var bad := 0
+		for k in range(2, pts.size() - 2, 4):
+			var p := pts[k] + (pts[k + 1] - pts[k]).cross(Vector3.UP).normalized() * 1.3   # off the centre seam
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 5.0, p + Vector3.DOWN * 3.0, Game.LAYER_WORLD))
+			if hit.is_empty() or absf(hit["position"].y - p.y) > 1.2 or world.city.is_water(p):
+				bad += 1
+				print("  %s at %s: %s" % [road["name"], p, hit.get("position")])
+		if bad > 0:
+			last += "%s: %d  " % [road["name"], bad]
+	check(last == "", "every road is clear and solid " + last)
+	for c in City.ISLAND_CENTERS:
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(c.x + 600, 40, c.y + 300), Vector3(c.x + 600, -20, c.y + 300), Game.LAYER_WORLD))
+		check(not hit.is_empty(), "the edge of the city at %s is solid" % c)
+	check(world.city.district_at(Vector3(-2900, 100, -480)) == "Mount Corvane", "the mountain has a name")
+	check(world.city.in_town(Vector3(560, 0, -560)) and not world.city.in_town(Vector3(-2900, 100, -480)), "crowds stay in town")
+	for lm in ["Mount Corvane Summit", "Corvane Pass Lookout", "Scald Motel", "Reedwater Landing", "Lantern Point Light"]:
+		check(not world.city.landmark(lm).is_empty(), lm + " is on the map")
+	# A player pushed under the mountain is put back on top.
+	world.spawn_player("quillon", Vector3(-2700, Terrain.height_at(-2700, -400) - 30.0, -400))
+	await _until(func(): return world.player.global_position.y > Terrain.height_at(-2700, -400) - 6.0)
+	check(world.player.global_position.y > Terrain.height_at(-2700, -400) - 6.0, "nobody falls under the land")
+
+
+## No writing hangs in the air.
+func test_no_floating_words() -> void:
+	check(world.find_children("*", "Label3D", true, false).is_empty(), "no floating words anywhere in the world")
+	check(not Game.settings["damage_numbers"], "damage numbers are off unless asked for")

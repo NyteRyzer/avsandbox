@@ -106,16 +106,6 @@ func start_bounty() -> Actor:
 	bounty.brain.home = pos
 	bounty.brain.leash = 70.0
 	bounty_reward = 300 + 40 * Game.rank()
-	var tag := Label3D.new()
-	tag.text = "WANTED  $%d" % bounty_reward
-	tag.font_size = 56
-	tag.pixel_size = 0.012
-	tag.outline_size = 10
-	tag.modulate = Color("#ff5ad0")
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.no_depth_test = true
-	tag.position = Vector3(0, 2.9 * bounty.size, 0)
-	bounty.add_child(tag)
 	var verb := "A bounty is out on" if hero else "The cops put a price on"
 	world.notify("MOST WANTED: %s %s, last seen in %s. Reward: %d" % [verb, c["alias"], world.city.district_at(pos), bounty_reward], Color("#ff5ad0"))
 	if world.news:
@@ -194,16 +184,6 @@ func start_drop() -> Node3D:
 		var a := k * TAU / 4.0 + PI / 4.0
 		cm.tube(Vector3(0, 0.5, 0), Vector3(cos(a) * 2.5, 4.0, sin(a) * 2.5), 0.015, 0.015, Transform3D(), Color("#d0d0d0"), 4)
 	cm.make_instance(chute, "cloth")
-	var label := Label3D.new()
-	label.text = "A.R.G.U.S. SUPPLY DROP"
-	label.font_size = 48
-	label.pixel_size = 0.012
-	label.outline_size = 10
-	label.modulate = Color("#9aff9a")
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.no_depth_test = true
-	label.position.y = 1.6
-	drop.add_child(label)
 	# A green flare marks where it'll land.
 	_drop_flare = CPUParticles3D.new()
 	var s := SphereMesh.new()
@@ -286,17 +266,6 @@ func start_help() -> Actor:
 	owner_npc.set_meta("help_request", true)
 	owner_npc.display_name = "Worried cat owner"
 	_help_age = 0.0
-	var l := Label3D.new()
-	l.name = "HelpTag"
-	l.text = "HELP!"
-	l.font_size = 64
-	l.pixel_size = 0.012
-	l.outline_size = 10
-	l.modulate = Color("#ffe08a")
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.no_depth_test = true
-	l.position.y = 2.4
-	owner_npc.add_child(l)
 	world.notify("Someone nearby is calling for help.", Color("#ffe08a"))
 	return owner_npc
 
@@ -305,9 +274,6 @@ func start_help() -> Actor:
 func accept_help(o: Actor) -> void:
 	if o != owner_npc or is_instance_valid(cat):
 		return
-	var tag := o.get_node_or_null("HelpTag")
-	if tag:
-		tag.text = "My cat!"
 	var options: Array = world.city.buildings_near(o.global_position, 90.0).filter(func(b) -> bool: return b["h"] > 8.0 and b["h"] < 45.0)
 	if options.is_empty():
 		options = world.city.buildings_near(o.global_position, 160.0).filter(func(b) -> bool: return b["h"] > 0.0)
@@ -339,14 +305,6 @@ func _make_cat() -> Node3D:
 			mb.tube(Vector3(s * 0.06, 0.12, fz), Vector3(s * 0.06, 0.0, fz), 0.022, 0.018, Transform3D(), fur, 5)
 	mb.tube(Vector3(0, 0.2, 0.18), Vector3(0, 0.38, 0.32), 0.022, 0.012, Transform3D(), fur, 5)
 	mb.make_instance(body, "skin", true)
-	var l := Label3D.new()
-	l.text = "meow?"
-	l.font_size = 40
-	l.pixel_size = 0.008
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.position.y = 0.7
-	l.modulate = Color("#ffe08a")
-	n.add_child(l)
 	return n
 
 
@@ -356,9 +314,6 @@ func _end_help(success: bool) -> void:
 		Game.record("cats_rescued")
 		FX.flash(world, owner_npc.chest(), Color("#ffe08a"), 1.2, 0.3, 0.4)
 		world.notify("\"Thank you! You're my hero!\"  +80", Color("#ffe08a"))
-		var tag := owner_npc.get_node_or_null("HelpTag")
-		if tag:
-			tag.text = "<3"
 		owner_npc.model.play("cast_up", 1.0)
 	if is_instance_valid(cat):
 		cat.queue_free()
@@ -367,14 +322,6 @@ func _end_help(success: bool) -> void:
 	if is_instance_valid(owner_npc):
 		owner_npc.remove_meta("help_request")
 		owner_npc.remove_meta("pinned")
-		var o := owner_npc
-		var t := o.create_tween()
-		t.tween_interval(6.0)
-		t.tween_callback(func() -> void:
-			if is_instance_valid(o):
-				var tag2 := o.get_node_or_null("HelpTag")
-				if tag2:
-					tag2.queue_free())
 	owner_npc = null
 	if world and world.waypoint != Vector3.INF and not success:
 		world.waypoint = Vector3.INF
@@ -398,26 +345,12 @@ func _tick_fans(delta: float, metro: bool) -> void:
 		var d: float = a.global_position.distance_to(p.global_position)
 		if d < 14.0 and d > 3.0:
 			a.set_meta("fan", true)
-			var l := Label3D.new()
-			l.name = "FanTag"
-			l.text = "It's %s! Selfie?" % p.def.get("alias", "you")
-			l.font_size = 44
-			l.pixel_size = 0.01
-			l.outline_size = 8
-			l.modulate = Color("#ffd0f0")
-			l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			l.no_depth_test = true
-			l.position.y = 2.3
-			a.add_child(l)
 			a.model.play("cast_up", 0.8)
 			var t := a.create_tween()
 			t.tween_interval(30.0)
 			t.tween_callback(func() -> void:
 				if is_instance_valid(a) and a.has_meta("fan"):
-					a.remove_meta("fan")
-					var tag := a.get_node_or_null("FanTag")
-					if tag:
-						tag.queue_free())
+					a.remove_meta("fan"))
 			return
 
 
@@ -434,12 +367,6 @@ func selfie(fan: Actor) -> void:
 	p.model.play("power_up", 0.8)
 	FX.flash(world, (p.chest() + fan.chest()) * 0.5, Color.WHITE, 2.5, 0.2, 0.9)
 	Sfx.play("click", fan.global_position, -2.0)
-	var tag := fan.get_node_or_null("FanTag")
-	if tag:
-		tag.text = "Best day ever!"
-		var t := tag.create_tween()
-		t.tween_interval(3.0)
-		t.tween_callback(tag.queue_free)
 	Game.add_score(15)
 	Game.record("selfies")
 	world.notify("Selfie with a fan! Your fame grows.  +15", Color("#ffd0f0"))

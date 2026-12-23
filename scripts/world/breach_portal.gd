@@ -25,19 +25,18 @@ var _face_mat: ShaderMaterial
 var _rings: Array[MeshInstance3D] = []
 var _motes: Array[MeshInstance3D] = []
 var _light: OmniLight3D
-var _label: Label3D
 
 
-func setup(w, id: String, c: Color, label := "", exit := false) -> BreachPortal:
+func setup(w, id: String, c: Color, exit := false) -> BreachPortal:
 	world = w
 	dest_id = id
 	color = c
 	exit_only = exit
-	_build(label)
+	_build()
 	return self
 
 
-func _build(label: String) -> void:
+func _build() -> void:
 	_face_mat = ShaderMaterial.new()
 	_face_mat.shader = SHADER
 	_face_mat.set_shader_parameter("tint", color)
@@ -83,19 +82,6 @@ func _build(label: String) -> void:
 	_light.light_energy = 0.0
 	_light.position = Vector3(0, 0, 0.6)
 	add_child(_light)
-	if label != "":
-		_label = Label3D.new()
-		_label.text = label.to_upper()
-		_label.font_size = 48
-		_label.pixel_size = 0.005
-		_label.outline_size = 12
-		_label.modulate = color.lightened(0.55)
-		_label.outline_modulate = Color(0, 0, 0, 0.8)
-		_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		_label.position = Vector3(0, RADIUS * 1.3 + 0.35, 0)
-		_label.no_depth_test = true
-		_label.modulate.a = 0.0
-		add_child(_label)
 	scale = Vector3.ONE * 0.05
 
 
@@ -133,8 +119,6 @@ func _process(delta: float) -> void:
 		var r := RADIUS * 1.15 * (1.0 - ph)
 		_motes[i].position = Vector3(cos(ang) * r, sin(ang) * r * 1.15, 0.05)
 	_light.light_energy = (2.2 + sin(t * 9.0) * 0.4) * scale.x
-	if _label:
-		_label.modulate.a = clampf(scale.x * 1.4 - 0.3, 0.0, 1.0) if state != "closing" else 0.0
 	if randf() < delta * 6.0 and world:
 		var ang := randf() * TAU
 		var local := Vector3(cos(ang) * RADIUS, sin(ang) * RADIUS * 1.15, 0) * scale.x

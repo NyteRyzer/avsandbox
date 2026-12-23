@@ -49,6 +49,7 @@ var settings := {
 	"music": 0.7,
 	"cutscenes": true,
 	"qte": true,
+	"damage_numbers": false,
 }
 var no_cinematics := false   # the automated tests turn cutscenes and QTEs off
 var cheats := {"god_mode": false, "infinite_energy": false, "one_hit_ko": false, "no_heat": false}

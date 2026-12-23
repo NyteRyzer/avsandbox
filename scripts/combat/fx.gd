@@ -232,6 +232,8 @@ static func smoke(world, pos: Vector3, radius: float, life := 2.5) -> void:
 
 
 static func damage_number(world, pos: Vector3, amount: float, on_player: bool, crit := false) -> void:
+	if not Game.settings.get("damage_numbers", false):
+		return
 	var l := Label3D.new()
 	l.text = str(int(round(amount))) + ("!" if crit else "")
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED

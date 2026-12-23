@@ -2,9 +2,9 @@
 
 **An unofficial Arrowverse open-world sandbox.** Pick any of **154 heroes and villains** from
 *Arrow*, *The Flash*, *Supergirl*, *Legends of Tomorrow*, *Batwoman*, *Black Lightning*,
-*Stargirl* and *Superman & Lois*, then go loose in a bay where Star City, Central City,
-National City, Freeland, Gotham City, Smallville, Keystone City, Metropolis and Blue Valley each
-sit on their own island, joined by bridges. Play the Crisis on Infinite Earths campaign, unleash your character's ultimate, steal a car. Walk into
+*Stargirl* and *Superman & Lois*, then go loose in one connected state where Star City, Central
+City, National City, Freeland, Gotham City, Smallville, Keystone City, Metropolis and Blue Valley
+are joined by highways through mountains, desert, wetland and farm country. Play the Crisis on Infinite Earths campaign, unleash your character's ultimate, steal a car. Walk into
 S.T.A.R. Labs, the Arrow Bunker, Jitters, CatCo and the D.E.O.; fly the Waverider and jump
 through time; run into the Speed Force or breach to other Earths. Stop crimes as a hero or cause
 them as a villain, spawn anyone as your ally or enemy, lift cars, run up walls, and fly over the
@@ -129,8 +129,8 @@ crisis.*
   the Jump Ship swoops down and lands in front of them. Board it (G) and it flies you up into the
   Waverider's cargo bay. From the cargo bay it takes you back down to where you were.
 - **Gideon's navigation console** on the bridge flies the Waverider to any city on autopilot.
-- **A bigger world:** three new cities, Keystone City, Metropolis and Blue Valley, make the map a
-  3 x 3 grid of nine islands with eleven bridges.
+- **A bigger world:** three new cities, Keystone City, Metropolis and Blue Valley, bring the map
+  to nine cities.
 - **Free-running for everyone on foot:** double jump with a flip, kick off walls, wall-run while
   sprinting, climb up any ledge you jump at, slide by tapping crouch while sprinting, and pick up
   speed the longer you sprint. **Rooftop free-run** (Tab menu) is a course of launch pads that
@@ -246,8 +246,7 @@ lightning. A lightning road leads into the turning time vortex, and pieces of Ba
 past: the Allen house, S.T.A.R. Labs, Jitters and the particle accelerator. The Speed Force waits
 at its heart as Nora Allen; talk to it to charge up a speedster.
 
-**Bigger cities.** Each city is now 12 x 12 blocks, and they sit 2 km apart, joined by long
-bridges.
+**Bigger cities.** Each city is 14 x 14 blocks, and they sit 2 km apart.
 
 **Gliding.** Batwoman, Ryan Wilder, Dr. Mid-Nite and Red Death glide on their capes. Hold jump
 while falling to sail forward, and hold descend to dive.
@@ -291,8 +290,9 @@ while falling to sail forward, and hold descend to dive.
   - **ATMs:** villains can crack them, and the police come running.
   - **Phone booths:** call a teammate to join you.
   - **Basketball hoops** you can shoot at.
-- **The map (M)** now shows building footprints, entrances, subway stations, street stops and
-  any Crisis Fragments still to find. Zoom with the mouse wheel and drag to pan. The minimap
+- **The map (M)** shows the land from above, highways, parks, building footprints, entrances, subway stations, street stops and
+  any Crisis Fragments still to find. Zoom with the mouse wheel, drag to pan, click a landmark to pick it
+  or anywhere else to drop a waypoint. The minimap
   shows subways and street stops too.
 
 **Better looking.**
@@ -432,15 +432,19 @@ slow motion, speed vortexes, ground slams, smoke bombs, ice/fire/lightning novas
 invisibility, invulnerability, breach teleports and Darhk's life drain. Fire burns, ice freezes
 and lightning stuns.
 
-**The map.** Nine city islands, each about 1.2 km across with its own architecture, sit in a bay
-joined by suspension bridges:
+**The map.** One state, about 8 km across, with natural coastlines, winding highways and three
+suspension bridges. Between the cities are Mount Corvane (drive the pass to the lookout), the
+Scald desert and its motel, the Reedwater wetland, the farms of the Flats, the Hollow Pines and
+the Lantern Keys, a chain of islands ending at a lighthouse. `scripts/world/terrain.gd` holds the
+whole layout as a grid of letters; the ground, collision, water and map screen all come from it.
+The nine cities are each about 1.2 km across with their own architecture:
 - **Star City:** steel-and-glass towers, Queen Consolidated, Verdant and SCPD, plus the rundown
   Glades and the docks.
 - **Central City:** brick and sandstone, S.T.A.R. Labs, CCPD, Jitters and Picture News.
 - **National City:** white stone and blue glass, CatCo, the D.E.O., L-Corp and a palm-lined beach.
 - **Freeland:** low-rise neighbourhoods, Garfield High and the clinic.
 - **Gotham City:** soot-black gothic towers with spires and gargoyles under a permanent overcast,
-  Wayne Tower (the Batcave is beneath it), GCPD with the Bat-Signal lit, Arkham Asylum and Crows
+  an elevated railway, Wayne Tower (the Batcave is beneath it), GCPD with the Bat-Signal lit, Arkham Asylum and Crows
   Security.
 - **Smallville:** farmland, Main Street, the water tower, Smallville High and the Kent Farm.
 - **Keystone City:** Central City's blue-collar twin: brick warehouses, KCPD, the Keystone Steel

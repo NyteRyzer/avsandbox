@@ -32,25 +32,49 @@ func _draw() -> void:
 		var rel := Vector2(wx - p.x, wz - p.z)
 		return center + Vector2(rel.dot(right), -rel.dot(fwd)) * k
 
-	# Coastline
-	var land_rects: Array = []
-	for isl in world.city.islands:
-		land_rects.append(isl["land"])
-	for e in world.city.extra_land:
-		land_rects.append(e["rect"])
-	land_rects.append_array(world.city.bridges)
-	for r in land_rects:
-		var rr2: Rect2 = r
-		var corners := PackedVector2Array([to_screen.call(rr2.position.x, rr2.position.y), to_screen.call(rr2.end.x, rr2.position.y),
-			to_screen.call(rr2.end.x, rr2.end.y), to_screen.call(rr2.position.x, rr2.end.y)])
-		draw_colored_polygon(corners, Color(0.12, 0.13, 0.15, 0.9))
-	for b in world.city.buildings_near(p, meters * 1.5):
-		var r: Rect2 = b["rect"]
-		var h: float = b["h"]
-		var shade := clampf(0.25 + h / 400.0, 0.25, 0.6)
-		var poly := PackedVector2Array([to_screen.call(r.position.x, r.position.y), to_screen.call(r.end.x, r.position.y),
+	var quad := func(r: Rect2) -> PackedVector2Array:
+		return PackedVector2Array([to_screen.call(r.position.x, r.position.y), to_screen.call(r.end.x, r.position.y),
 			to_screen.call(r.end.x, r.end.y), to_screen.call(r.position.x, r.end.y)])
-		draw_colored_polygon(poly, Color(shade, shade + 0.03, shade + 0.08, 0.95) if h >= 0.0 else Color(0.4, 0.7, 0.9, 0.6))
+	var here := Rect2(p.x - meters * 1.5, p.z - meters * 1.5, meters * 3.0, meters * 3.0)
+	if world.city.kind == "metro":
+		# The land from above, then roads, blocks and parks.
+		draw_polygon(quad.call(Terrain.map_rect()), PackedColorArray([Color.WHITE]), PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]), Terrain.map_texture())
+		for road in Terrain.roads:
+			var line := PackedVector2Array()
+			var pts: PackedVector3Array = road["pts"]
+			for i in range(0, pts.size(), 3):
+				if here.has_point(Vector2(pts[i].x, pts[i].z)):
+					line.append(to_screen.call(pts[i].x, pts[i].z))
+				elif line.size() > 1:
+					draw_polyline(line, Color("#8b8f94"), 14.0 * k, true)
+					line.clear()
+				else:
+					line.clear()
+			if line.size() > 1:
+				draw_polyline(line, Color("#8b8f94"), 14.0 * k, true)
+		for b in world.city.bridges:
+			if here.intersects(b):
+				draw_colored_polygon(quad.call(b), Color("#8b8f94"))
+		for isl in world.city.islands:
+			var grid: Rect2 = isl["grid"].grow(City.ROAD * 0.5)
+			if not here.intersects(grid):
+				continue
+			draw_colored_polygon(quad.call(grid), Color("#6f747a"))
+			var lo: Vector2 = ((here.position - isl["grid"].position) / City.CELL).floor().max(Vector2.ZERO)
+			var hi: Vector2 = ((here.end - isl["grid"].position) / City.CELL).ceil().min(Vector2(City.N, City.N))
+			for i in range(int(lo.x), int(hi.x)):
+				for j in range(int(lo.y), int(hi.y)):
+					draw_colored_polygon(quad.call(world.city._block_rect(isl["center"], i, j)), Color("#34383e"))
+		for g in world.city.parks:
+			if here.intersects(g):
+				draw_colored_polygon(quad.call(g), Color("#4a6238"))
+	else:
+		for isl in world.city.islands:
+			draw_colored_polygon(quad.call(isl["land"]), Color(0.12, 0.13, 0.15, 0.9))
+	for b in world.city.buildings_near(p, meters * 1.5):
+		var h: float = b["h"]
+		var shade := clampf(0.36 + h / 400.0, 0.36, 0.68)
+		draw_colored_polygon(quad.call(b["rect"]), Color(shade, shade + 0.02, shade + 0.05) if h >= 0.0 else Color(0.4, 0.7, 0.9, 0.6))
 	for a in world.get_tree().get_nodes_in_group("actors"):
 		if a == player or a.dead:
 			continue
@@ -108,6 +132,11 @@ func _draw() -> void:
 		if wp != Vector3.INF:
 			var q3: Vector2 = center + (to_screen.call(wp.x, wp.z) - center).limit_length(size.x * 0.5 - 10.0)
 			draw_colored_polygon(PackedVector2Array([q3 + Vector2(0, -7), q3 + Vector2(7, 0), q3 + Vector2(0, 7), q3 + Vector2(-7, 0)]), pair[1])
+	# Someone nearby asking for a hand
+	var owner_npc: Actor = world.side_jobs.owner_npc if is_instance_valid(world.side_jobs.owner_npc) else null
+	if owner_npc:
+		var s5: Vector2 = to_screen.call(owner_npc.global_position.x, owner_npc.global_position.z)
+		draw_circle(center + (s5 - center).limit_length(size.x * 0.5 - 10.0), 5.5, Color("#7aff8a"))
 	var mg: Vector3 = world.street_crime.target_pos()
 	if mg != Vector3.INF:
 		var s4: Vector2 = to_screen.call(mg.x, mg.z)

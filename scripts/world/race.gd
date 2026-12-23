@@ -147,14 +147,6 @@ func _pad(pos: Vector3) -> Node3D:
 	mi.material_override = FX.glow_mat(Color("#3affd0"), 0.85)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(mi)
-	var tag := Label3D.new()
-	tag.text = "LAUNCH"
-	tag.font_size = 48
-	tag.pixel_size = 0.01
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.modulate = Color("#3affd0")
-	tag.position = Vector3(0, 1.4, 0)
-	n.add_child(tag)
 	return n
 
 

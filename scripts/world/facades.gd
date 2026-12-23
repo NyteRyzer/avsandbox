@@ -44,6 +44,14 @@ static func piece(n: String) -> Mesh:
 	for i in mesh.get_surface_count():
 		var m := mesh.surface_get_material(i)
 		var kind := m.resource_name if m else ""
+		if m is BaseMaterial3D and m.vertex_color_use_as_albedo:
+			# The kit keeps its "wear" mask in the vertex colours. Used as paint
+			# it blackens the brick and turns the trims red.
+			m = m.duplicate()
+			m.vertex_color_use_as_albedo = false
+			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			m.normal_scale = 0.6
+			mesh.surface_set_material(i, m)
 		if kind.begins_with("MI_FakeInterior"):
 			mesh.surface_set_material(i, _room)
 		elif kind == "MI_Glass":
@@ -149,7 +157,7 @@ func update_around(p: Vector3) -> void:
 	var best_d := NEAR
 	for b in city.buildings_near(p, NEAR):
 		var d := _distance(b["rect"], p)
-		if d < best_d and float(b["h"]) >= 6.0 and not dressed.has(b["rect"]):
+		if d < best_d and float(b["h"]) >= 6.0 and not b.get("house", false) and not dressed.has(b["rect"]):
 			best_d = d
 			best = b
 	if not best.is_empty():

@@ -2,8 +2,9 @@ class_name City
 extends Node3D
 ## Procedurally builds a map from a "spec" (which Earth, which era).
 ##
-## The present-day map is a bay with four separate city islands, each with its
-## own architecture and landmarks, joined by suspension bridges:
+## The present-day map is one connected state (see Terrain): nine cities, each
+## with its own architecture and landmarks, spread over a coast, mountains,
+## desert, wetland and farm country, joined by highways and long bridges:
 ##   Star City (NW): steel-and-glass towers, the rundown Glades, the docks.
 ##   Central City (NE): brick and sandstone, S.T.A.R. Labs, CCPD, Jitters.
 ##   National City (SW): white stone and blue glass, palm-lined beach, CatCo, the D.E.O.
@@ -25,13 +26,15 @@ const HALF := N * CELL * 0.5              # half-size of an island's road grid
 const SHORE := 50.0                       # land beyond the outer roads
 const LAND := HALF + SHORE                # half-size of an island
 const SEA := 9000.0
+const ROAD_SHADER := preload("res://shaders/road.gdshader")
 const FACADE_SHADER := preload("res://shaders/facade.gdshader")
 const DISTRICTS := ["Star City", "Central City", "National City", "Freeland", "Gotham City", "Smallville",
 	"Keystone City", "Metropolis", "Blue Valley"]
 const ISLAND_CENTERS := [Vector2(-1440, -560), Vector2(560, -560), Vector2(-1440, 1440), Vector2(560, 1440),
 	Vector2(-1440, 3440), Vector2(2560, 1440), Vector2(560, 3440), Vector2(2560, 3440), Vector2(-3440, 1440)]
-## Bridges between islands (index pairs), along their central avenues.
-const BRIDGE_PAIRS := [[0, 1], [2, 3], [0, 2], [1, 3], [2, 4], [3, 5], [3, 6], [4, 6], [6, 7], [5, 7], [2, 8]]
+## Suspension bridges over open water (index pairs), along the cities' central
+## avenues. Terrain.HIGHWAYS joins the rest over land.
+const BRIDGE_PAIRS := [[0, 1], [4, 6], [6, 7]]
 const BAY_X := -440.0                     # middle of the Star City - Central City channel
 const REALM_NAMES := {"western": "Old West", "speedforce": "The Speed Force", "antimatter": "The Anti-Matter Universe",
 	"vanishing_point": "Vanishing Point", "argo": "Argo City"}
@@ -71,6 +74,13 @@ var spec: Dictionary = {}
 var kind := "metro"
 var night := 0.0                 # 0 day .. 1 deep night, set by set_night
 var facades: Facades             # kit walls on the buildings near the player
+var terrain: Terrain             # the land around the cities (present-day layout only)
+var highway_mat: ShaderMaterial
+var _rail_mat: StandardMaterial3D
+var _water_mat: ShaderMaterial
+var _plants: Dictionary = {}     # plant kind -> transforms, planted at the end
+var _mesh_sets: Dictionary = {}  # [mesh, material] -> transforms
+var drng := RandomNumberGenerator.new()   # for dressing only, so it never moves a building
 var city_seed := 1987
 var rng := RandomNumberGenerator.new()
 var buildings: Array = []        # {rect: Rect2 (x/z footprint), h: float}
@@ -79,6 +89,7 @@ var parked: Array = []           # {kind, xform: Transform3D}
 var doors: Array = []            # {name, pos: Vector3, interior: String}
 var roofs: Dictionary = {}
 var subways: Array = []          # {name, pos, island}
+var parks: Array[Rect2] = []     # green blocks, for the maps
 var points: Array = []           # interactive street things, for the map: {kind, pos}       # room id -> where its elevator comes out on the roof
 var interior_slots: Dictionary = {}  # room id -> {origin, yaw}: rooms built inside their buildings
 var islands: Array = []          # {name, center: Vector2, land: Rect2, grid: Rect2, style}
@@ -99,6 +110,7 @@ func generate(p_seed := 1987, p_spec: Dictionary = {}) -> void:
 	spec = p_spec
 	kind = str(spec.get("kind", "metro"))
 	rng.seed = city_seed + hash(str(spec.get("earth", ""))) % 1000
+	drng.seed = city_seed
 	_body = StaticBody3D.new()
 	_body.name = "CityCollision"
 	_body.collision_layer = Game.LAYER_WORLD
@@ -119,6 +131,12 @@ func generate(p_seed := 1987, p_spec: Dictionary = {}) -> void:
 			_build_argo()
 		_:
 			_build_sea()
+			terrain = Terrain.new()
+			terrain.name = "Terrain"
+			terrain.tint = _tint(Color.WHITE)
+			terrain.bare = bool(spec.get("ruined", false))
+			add_child(terrain)
+			terrain.build(self)
 			for i in ISLAND_CENTERS.size():
 				_build_island(i)
 			_build_bridges()
@@ -126,6 +144,8 @@ func generate(p_seed := 1987, p_spec: Dictionary = {}) -> void:
 				_build_lian_yu()
 				_build_iron_heights()
 			_build_bay_landmarks()
+			if not spec.get("ruined", false):
+				Countryside.build(self)
 	Interiors.build_all(self)
 	_flush_instances()
 	if kind == "metro" and not bool(spec.get("ruined", false)):
@@ -163,7 +183,17 @@ func is_water(p: Vector3) -> bool:
 	for e in extra_land:
 		if e["rect"].has_point(q):
 			return false
-	return true
+	return Terrain.height_at(p.x, p.z) < -0.3 and Terrain.road_distance(p.x, p.z) > 14.0
+
+
+## On (or right beside) a city's streets, where crowds and traffic belong.
+func in_town(p: Vector3) -> bool:
+	if kind != "metro":
+		return true
+	for isl in islands:
+		if (isl["land"] as Rect2).grow(20.0).has_point(Vector2(p.x, p.z)):
+			return true
+	return false
 
 
 func district_at(p: Vector3) -> String:
@@ -181,7 +211,7 @@ func district_at(p: Vector3) -> String:
 			return "Bridge"
 	var isl := island_at(p)
 	if isl.is_empty():
-		return "The Bay"
+		return Terrain.region_name(p)
 	if isl["name"] == "Star City" and p.x > isl["center"].x + CELL and p.z > isl["center"].y + CELL:
 		return "The Glades"
 	return isl["name"]
@@ -288,6 +318,8 @@ func set_night(f: float) -> void:
 		m.set_shader_parameter("night", f * lit * float(m.get_meta("lights", 1.0)))
 	if _lamp_mat:
 		_lamp_mat.emission_energy_multiplier = (0.2 + f * 3.0) * lit
+	if _water_mat:
+		_water_mat.set_shader_parameter("night", f)
 
 
 # --- Materials --------------------------------------------------------------
@@ -382,9 +414,8 @@ var _roof_mat: StandardMaterial3D
 var _shop_glass: StandardMaterial3D
 var _ledge_mat: StandardMaterial3D
 var _awning_mats: Array = []
-var _sign_mats: Array = []
-var _sidewalk_mat: StandardMaterial3D
-var _grass_mat: StandardMaterial3D
+var _sidewalk_mat: ShaderMaterial
+var _grass_mat: ShaderMaterial
 var _sand_mat: StandardMaterial3D
 var _trunk_mat: StandardMaterial3D
 var _leaf_mat: StandardMaterial3D
@@ -392,7 +423,7 @@ var _palm_mat: StandardMaterial3D
 var _concrete_mat: StandardMaterial3D
 var _dark_mat: StandardMaterial3D
 var _steel_mat: StandardMaterial3D
-var _road_mat: StandardMaterial3D
+var _road_mat: ShaderMaterial
 var _glass_mats: Array = []
 var _glades_mats: Array = []
 
@@ -407,9 +438,11 @@ func _make_materials() -> void:
 	for c in ["#5a3a2c", "#4a443c", "#3a3430"]:
 		_glades_mats.append(_facade(Color(c), 0.9, 0.0, 0.45))
 	_roof_mat = _plain(Color("#3b3d40"))
-	_sidewalk_mat = _plain(Color("#8d8f92"))
-	_grass_mat = _plain(Color("#3f6b34"))
-	_sand_mat = _plain(Color("#d8c89a"))
+	_sidewalk_mat = _surface(preload("res://shaders/pavement.gdshader"), {"concrete": load(Facades.DIR + "T_Concrete_BaseColor.jpg")})
+	_grass_mat = _surface(preload("res://shaders/lawn.gdshader"), {})
+	_rail_mat = _plain(Color("#8f969c"), 0.45)
+	highway_mat = _surface(ROAD_SHADER, {"asphalt": load(Facades.DIR + "T_Concrete_Asphalt_BaseColor.jpg"), "mode": 1})
+	_sand_mat = _plain(Color("#a8966c"))
 	_trunk_mat = _plain(Color("#4a3624"))
 	_leaf_mat = _plain(Color("#2f5a2a"))
 	_palm_mat = _plain(Color("#3f7a34"))
@@ -420,28 +453,16 @@ func _make_materials() -> void:
 	_road_mat = _make_road_material()
 
 
-func _make_road_material() -> StandardMaterial3D:
-	# One texel row of paint on each side of the tile seam = a 0.3 m line.
-	var res := 512
-	var road_img := Image.create(res, res, false, Image.FORMAT_RGB8)
-	road_img.fill(Color(0.17, 0.17, 0.18))
-	var paint := Color(0.8, 0.66, 0.2)
-	var dash := 20
-	for k in range(0, res, dash * 2):
-		for t in range(k, k + dash):
-			road_img.set_pixel(0, t, paint)
-			road_img.set_pixel(res - 1, t, paint)
-			road_img.set_pixel(t, 0, paint)
-			road_img.set_pixel(t, res - 1, paint)
-	road_img.generate_mipmaps()
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = ImageTexture.create_from_image(road_img)
-	m.albedo_color = _tint(Color.WHITE)
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3.ONE / CELL
-	m.roughness = 0.95
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+func _make_road_material() -> ShaderMaterial:
+	return _surface(ROAD_SHADER, {"asphalt": load(Facades.DIR + "T_Concrete_Asphalt_BaseColor.jpg"), "mode": 0})
+
+
+func _surface(shader: Shader, params: Dictionary) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = shader
+	m.set_shader_parameter("tint", _tint(Color.WHITE))
+	for k in params:
+		m.set_shader_parameter(k, params[k])
 	return m
 
 
@@ -502,11 +523,9 @@ func _init_detail_mats() -> void:
 	_ledge_mat = _plain(Color("#b8b2a6"), 0.8)
 	for col in ["#a8241e", "#1e5a2e", "#1d3f8a", "#d8a514", "#5a2a6a", "#2a2a2a", "#c86a1e"]:
 		_awning_mats.append(_plain(Color(col), 0.8))
-	for col in ["#ff5a4a", "#4affd0", "#ffd23a", "#ff6ad0", "#6ab0ff"]:
-		_sign_mats.append(_plain(Color(col), 0.4, 1.6))
 
 
-## Street-level shopfronts with awnings and signs, stone ledges between
+## Street-level shopfronts with awnings, stone ledges between
 ## floors, a parapet round the roof, and rooftop clutter: AC units, a water
 ## tank on legs, a stair hut, antennas.
 func _building_details(rect: Rect2, height: float, m: Material) -> void:
@@ -532,12 +551,11 @@ func _building_details(rect: Rect2, height: float, m: Material) -> void:
 				var t := -length * 0.5 + k * length / maxf(1.0, n)
 				var mp := pos + (Vector3(t, 0, sgn * 0.04) if along_x else Vector3(sgn * 0.04, 0, t))
 				add_box(mp, Vector3(0.18, shop_h, 0.18), _dark_mat, false)
-			# Awning and a lit sign above it
+			# Awning
 			var out := Vector3(0, 0, sgn * 0.9) if along_x else Vector3(sgn * 0.9, 0, 0)
 			var aw: Material = _awning_mats[rng.randi() % _awning_mats.size()]
 			add_box(pos + out + Vector3.UP * (shop_h * 0.5 + 0.15), Vector3(length * 0.6, 0.15, 1.8) if along_x else Vector3(1.8, 0.15, length * 0.6), aw, false)
-			add_box(pos + out * 0.2 + Vector3.UP * (shop_h * 0.5 + 0.75), Vector3(length * 0.35, 0.7, 0.12) if along_x else Vector3(0.12, 0.7, length * 0.35),
-				_sign_mats[rng.randi() % _sign_mats.size()], false)
+			rng.randi()   # (kept so the layout of every city stays as it was)
 		# A ledge where the shops meet the floors above
 		add_box(Vector3(c.x, shop_h + 0.2, c.y), Vector3(rect.size.x + 0.5, 0.4, rect.size.y + 0.5), _ledge_mat, false)
 	# Stone ledges between floors on brick and stone buildings
@@ -592,39 +610,62 @@ func _mesh_instance(mesh: Mesh, xform: Transform3D, m: Material) -> MeshInstance
 	return mi
 
 
-func _label(text: String, pos: Vector3, size := 2.5, color := Color.WHITE) -> void:
-	var l := Label3D.new()
-	l.text = text
-	l.font_size = 256
-	l.pixel_size = size / 256.0 * 2.0
-	l.modulate = color
-	l.outline_size = 24
-	l.outline_modulate = Color(0, 0, 0, 0.8)
-	l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	l.position = pos
-	# Big signs fade out up close instead of filling the screen.
-	l.visibility_range_begin = 20.0 + size * 15.0
-	l.visibility_range_begin_margin = 6.0
-	l.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-	add_child(l)
+## Queues any mesh for instanced drawing (no collision).
+func add_mesh(mesh: Mesh, m: Material, xf: Transform3D) -> void:
+	var key := [mesh, m]
+	if not _mesh_sets.has(key):
+		_mesh_sets[key] = []
+	_mesh_sets[key].append(xf)
 
 
+## Everything queued is drawn in square tiles, so what is behind you or far
+## away costs nothing. Small details stop being drawn in the distance.
 func _flush_instances() -> void:
 	var unit := BoxMesh.new()
 	unit.size = Vector3.ONE
-	for m in _instances.keys():
-		var list: Array = _instances[m]
+	for m in _instances:
+		_flush_set(unit, m, _instances[m])
+	for key in _mesh_sets:
+		_flush_set(key[0], key[1], _mesh_sets[key])
+	for kind in _plants:
+		var tiles := {}
+		for xf in _plants[kind]:
+			var t := Vector2i((Vector2(xf.origin.x, xf.origin.z) / 240.0).floor())
+			if not tiles.has(t):
+				tiles[t] = []
+			tiles[t].append(xf)
+		for t in tiles:
+			Flora.scatter(self, kind, tiles[t], _tint(Color.WHITE))
+	_instances.clear()
+	_mesh_sets.clear()
+	_plants.clear()
+
+
+func _flush_set(mesh: Mesh, m: Material, list: Array) -> void:
+	var span := mesh.get_aabb().size
+	var tiles := {}
+	for xf in list:
+		var s: Vector3 = xf.basis.get_scale() * span
+		var small := maxf(s.x, maxf(s.y, s.z)) < 7.0
+		var t := Vector3i(int(floor(xf.origin.x / (320.0 if small else 640.0))), int(small), int(floor(xf.origin.z / (320.0 if small else 640.0))))
+		if not tiles.has(t):
+			tiles[t] = []
+		tiles[t].append(xf)
+	for t in tiles:
+		var set: Array = tiles[t]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = unit
-		mm.instance_count = list.size()
-		for k in list.size():
-			mm.set_instance_transform(k, list[k])
+		mm.mesh = mesh
+		mm.instance_count = set.size()
+		for k in set.size():
+			mm.set_instance_transform(k, set[k])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = m
+		if m:
+			mmi.material_override = m
+		if t.y == 1:
+			mmi.visibility_range_end = 620.0
 		add_child(mmi)
-	_instances.clear()
 
 
 func _add_landmark(name: String, pos: Vector3, district: String, door := "") -> void:
@@ -759,7 +800,6 @@ func _build_gas_station(rect: Rect2) -> void:
 		add_box(pp + Vector3(0, 0.4, -0.36), Vector3(0.6, 0.4, 0.02), _plain(Color("#bfe8ff"), 0.3, 1.0), false)
 	var shop := Rect2(c.x - 12.0, c.y + 8.0, 24.0, 12.0)
 	_add_building(shop, 5.0, facade_mats[3][0] if facade_mats.size() > 3 else _concrete_mat)
-	_label("GAS", Vector3(c.x, 7.4, c.y - 16.2), 2.0, Color("#ffffff"))
 	_vending(Vector3(c.x + 14.0, 0, c.y + 6.0))
 
 
@@ -790,9 +830,6 @@ func _subway(p: Vector3, index: int) -> void:
 	for sx in [-1.0, 1.0]:
 		add_box(p + Vector3(sx * 2.0, 0.7, 0), Vector3(0.12, 1.4, 3.0), _steel_mat, false)
 	add_box(p + Vector3(0, 0.12, 0.2), Vector3(3.6, 0.12, 2.4), _dark_mat, false)
-	add_box(p + Vector3(0, 2.6, 0), Vector3(0.3, 2.4, 0.3), _dark_mat, false)
-	add_box(p + Vector3(0, 3.9, 0), Vector3(0.8, 0.8, 0.12), _plain(Color("#3aff6a"), 0.4, 1.5), false)
-	_label("SUBWAY", p + Vector3(0, 2.0, -1.6), 0.6, Color("#d8ffe0"))
 	subways.append({"name": name, "pos": p + Vector3(0, 0.5, -2.2), "island": index})
 	_interactable("Take the subway", p + Vector3(0, 0.5, -2.2), "subway", name)
 
@@ -802,7 +839,6 @@ func _food_cart(p: Vector3) -> void:
 	add_box(p + Vector3(0, 2.4, 0), Vector3(2.8, 0.1, 1.8), _awning_mat(), false)
 	for sx in [-1.0, 1.0]:
 		add_box(p + Vector3(sx * 1.2, 1.6, 0), Vector3(0.06, 1.6, 0.06), _steel_mat, false)
-	_label("HOT DOGS", p + Vector3(0, 2.8, 0), 0.5, Color("#ffe8a0"))
 	_interactable("Grab a hot dog", p + Vector3(0, 0.5, -1.4), "food_cart")
 
 
@@ -843,13 +879,16 @@ func _build_sea() -> void:
 	_mesh_instance(sea_floor, Transform3D(Basis(), Vector3(0, -3.0, 0)), _plain(Color("#6a6250")))
 	var water := PlaneMesh.new()
 	water.size = Vector2(SEA * 2.0, SEA * 2.0)
-	var wm := StandardMaterial3D.new()
-	wm.albedo_color = _tint(Color(0.08, 0.25, 0.36))
-	wm.albedo_color.a = 0.82
-	wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	wm.metallic = 0.3
-	wm.roughness = 0.12
-	var water_mi := _mesh_instance(water, Transform3D(Basis(), Vector3(0, -0.25, 0)), wm)
+	var waves := FastNoiseLite.new()
+	waves.frequency = 0.012
+	waves.fractal_octaves = 4
+	var ripples := NoiseTexture2D.new()
+	ripples.seamless = true
+	ripples.as_normal_map = true
+	ripples.bump_strength = 6.0
+	ripples.noise = waves
+	_water_mat = _surface(preload("res://shaders/water.gdshader"), {"ripples": ripples, "deep": _tint(Color("#0b2f42")), "sky": _tint(Color("#5b7d94"))})
+	var water_mi := _mesh_instance(water, Transform3D(Basis(), Vector3(0, -0.25, 0)), _water_mat)
 	water_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -860,23 +899,78 @@ func _build_island(index: int) -> void:
 	var land := Rect2(c.x - LAND, c.y - LAND, LAND * 2.0, LAND * 2.0)
 	var grid := Rect2(c.x - HALF, c.y - HALF, HALF * 2.0, HALF * 2.0)
 	islands.append({"name": name, "center": c, "land": land, "grid": grid, "style": st, "index": index})
-	# Land mass, a seawall, and the asphalt street grid with lane markings.
-	add_box(Vector3(c.x, -1.5, c.y), Vector3(LAND * 2.0, 3.0, LAND * 2.0), _grass_mat)
-	var asphalt := PlaneMesh.new()
-	asphalt.size = Vector2(HALF * 2.0 + ROAD, HALF * 2.0 + ROAD)
-	_mesh_instance(asphalt, Transform3D(Basis(), Vector3(c.x, 0.03, c.y)), _road_mat)
+	# Solid ground at street level, a green belt round the edge and the streets.
+	var ground := CollisionShape3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(LAND * 2.0, 3.0, LAND * 2.0)
+	ground.shape = slab
+	ground.position = Vector3(c.x, -1.5, c.y)
+	_body.add_child(ground)
+	var edge := HALF + ROAD * 0.5
+	var belt := LAND - edge
 	for side in [-1.0, 1.0]:
-		add_box(Vector3(c.x + side * (LAND + 0.5), 0.6, c.y), Vector3(1.0, 1.2, LAND * 2.0), _concrete_mat, false)
-		add_box(Vector3(c.x, 0.6, c.y + side * (LAND + 0.5)), Vector3(LAND * 2.0, 1.2, 1.0), _concrete_mat, false)
+		add_box(Vector3(c.x, -0.5, c.y + side * (edge + belt * 0.5)), Vector3(LAND * 2.0, 1.0, belt), _grass_mat, false)
+		add_box(Vector3(c.x + side * (edge + belt * 0.5), -0.5, c.y), Vector3(belt, 1.0, edge * 2.0), _grass_mat, false)
+	var asphalt := PlaneMesh.new()
+	asphalt.size = Vector2(edge * 2.0, edge * 2.0)
+	_mesh_instance(asphalt, Transform3D(Basis(), Vector3(c.x, 0.03, c.y)), _road_mat)
+	_plant_belt(index, c)
 	for i in N:
 		for j in N:
 			_build_block(index, i, j)
 	_build_streetlights(c)
+	if index == 4 and not spec.get("ruined", false):
+		ElevatedRail.build(self, c)
 	_build_shore(index, c)
 	_build_island_landmarks(index, c)
 	landmarks.append({"name": name + " Downtown", "pos": snap_to_road(Vector3(c.x, 0, c.y)) + Vector3.UP * 0.5, "district": name})
-	_label(name.to_upper() if not spec.has("label") else "%s %s" % [spec["label"], name.to_upper()],
-		Vector3(c.x, 0, c.y - LAND - 8.0) + Vector3.UP * 14.0, 9.0, Color(1, 1, 1, 0.85))
+
+
+## Trees and bushes along the belt of grass between the streets and the
+## countryside, clear of the avenues the highways come in on.
+func _plant_belt(index: int, c: Vector2) -> void:
+	if spec.get("ruined", false):
+		return
+	var palms: bool = STYLES[index].get("palms", false)
+	for k in 260:
+		var along := drng.randf_range(-LAND + 6.0, LAND - 6.0)
+		var out := drng.randf_range(HALF + ROAD * 0.5 + 6.0, LAND - 4.0) * (1.0 if drng.randf() < 0.5 else -1.0)
+		var p := Vector3(c.x + along, 0, c.y + out) if drng.randf() < 0.5 else Vector3(c.x + out, 0, c.y + along)
+		if absf(p.x - c.x) < 24.0 or absf(p.z - c.y) < 24.0 or Terrain.road_distance(p.x, p.z) < 26.0:
+			continue
+		var roll := drng.randf()
+		plant("bush" if roll < 0.35 else ("palm" if palms else ("pine" if roll > 0.85 else "oak")), p, drng.randf_range(0.8, 1.15))
+
+
+## Queues a plant.
+func plant(what: String, p: Vector3, size := 1.0) -> void:
+	if not _plants.has(what):
+		_plants[what] = []
+	_plants[what].append(Transform3D(Basis(Vector3.UP, drng.randf() * TAU).scaled(Vector3.ONE * size), p))
+
+
+## Trees in planted pits along the kerb, every 16 m, and manhole covers.
+func _street_trees(index: int, rect: Rect2) -> void:
+	if spec.get("ruined", false) or kind != "metro":
+		return
+	var palms: bool = STYLES[index].get("palms", false)
+	var green: bool = STYLES[index]["trees"]
+	for side in 4:
+		if not green and drng.randf() < 0.55:
+			continue
+		for k in 4:
+			var t := 9.0 + k * 15.5
+			if drng.randf() < 0.2:
+				continue
+			var p := Vector2(rect.position.x + t, rect.position.y + 1.1)
+			match side:
+				1: p = Vector2(rect.position.x + t, rect.end.y - 1.1)
+				2: p = Vector2(rect.position.x + 1.1, rect.position.y + t)
+				3: p = Vector2(rect.end.x - 1.1, rect.position.y + t)
+			add_box(Vector3(p.x, 0.17, p.y), Vector3(1.3, 0.04, 1.3), _shared("#3d3226"), false)
+			plant("palm" if palms else "street", Vector3(p.x, 0.1, p.y), drng.randf_range(0.8, 1.1))
+	var cover := Facades.piece("Prop_ManholeCover")
+	add_mesh(cover, null, Transform3D(Basis.from_scale(Vector3(0.9, 0.4, 0.9)), Vector3(rect.position.x + drng.randf_range(8, 56), 0.035, rect.position.y - 5.0)))
 
 
 func _block_rect(c: Vector2, i: int, j: int) -> Rect2:
@@ -906,6 +1000,8 @@ func _build_block(index: int, i: int, j: int) -> void:
 	add_box(Vector3(bc.x, 0.08, bc.y), Vector3(BLOCK, 0.16, BLOCK), _sidewalk_mat, false)
 	var key := Vector2i(i - LM_OFF, j - LM_OFF)
 	var reserved: Dictionary = LANDMARK_BLOCKS[index]
+	if not (st.get("rural", false) and absi(key.x - 3) + absi(key.y - 3) > 1):
+		_street_trees(index, rect)
 	if reserved.has(key):
 		var what: String = reserved[key]
 		if what == "park":
@@ -983,7 +1079,11 @@ func _build_block(index: int, i: int, j: int) -> void:
 		if h > 70.0 and rng.randf() < float(st["towers"]):
 			m = _glass_mats[index]
 		var fr: Rect2 = r.grow(-rng.randf_range(0.0, 3.0))
-		if spec.get("ruined", false):
+		# Small-town streets: family houses away from the shops.
+		var homes := (index == 8 and downtown < 0.8) or (index == 3 and downtown < 0.3)
+		if homes and lots == 4 and not spec.get("ruined", false):
+			_house(r, index)
+		elif spec.get("ruined", false):
 			_ruin(fr, h * rng.randf_range(0.3, 0.8), m)
 		elif h > 70.0 and rng.randf() < 0.6:
 			var podium := h * rng.randf_range(0.25, 0.45)
@@ -1003,6 +1103,8 @@ func _build_block(index: int, i: int, j: int) -> void:
 			# Earth-X: long red banners hang down the facades.
 			var bcx := fr.get_center()
 			add_box(Vector3(bcx.x, h * 0.55, fr.position.y - 0.3), Vector3(minf(6.0, fr.size.x * 0.4), h * 0.7, 0.2), _plain(Color("#8a0000"), 0.8), false)
+		if homes and lots == 4:
+			continue
 		if glades and rng.randf() < 0.5:
 			# Glades: fire escapes and boarded-up shopfronts
 			add_box(Vector3(fr.get_center().x, h * 0.5, fr.position.y - 0.6), Vector3(3.0, h * 0.9, 1.0), _steel_mat, false)
@@ -1016,6 +1118,80 @@ func _build_block(index: int, i: int, j: int) -> void:
 		var along := rng.randf_range(rect.position.x + 6.0, rect.end.x - 6.0)
 		var fp := Vector3(along, 0.2, rect.position.y + 1.6)
 		parked.append({"kind": k, "xform": Transform3D(Basis(Vector3.UP, PI if k == "bench" else 0.0), fp)})
+
+
+static var _gable: PrismMesh
+
+const SIDING := ["#d9d2c0", "#a9b6b4", "#c4a884", "#8d9a86", "#b9a9a0", "#93a4b4", "#cfc49a"]
+const SHINGLES := ["#4a4440", "#5c4236", "#3f464c"]
+
+
+## A family house on its own lawn: clapboard walls under a pitched roof, a
+## porch, a chimney, a path to the street and a fence.
+func _house(lot: Rect2, index: int) -> void:
+	if _gable == null:
+		_gable = PrismMesh.new()
+		_gable.size = Vector3.ONE
+	var c := lot.get_center()
+	add_box(Vector3(c.x, 0.17, c.y), Vector3(lot.size.x, 0.12, lot.size.y), _grass_mat, false)
+	var north := c.y < snappedf(c.y, CELL) or fposmod(c.y, CELL) < CELL * 0.5
+	var f := -1.0 if north else 1.0           # which way the front door faces
+	var w := drng.randf_range(9.5, 12.5)
+	var d := drng.randf_range(8.0, 10.0)
+	var h := 3.2 if drng.randf() < 0.45 else 6.0
+	var wall := _shared(SIDING[drng.randi() % SIDING.size()] if index == 8 else ["#8a5a44", "#a08468", "#94684e"][drng.randi() % 3])
+	var trim := _shared("#e4e0d6")
+	var roof := _shared(SHINGLES[drng.randi() % 3])
+	add_box(Vector3(c.x, 0.35, c.y), Vector3(w + 0.3, 0.7, d + 0.3), _concrete_mat, false)
+	add_box(Vector3(c.x, 0.6 + h * 0.5, c.y), Vector3(w, h, d), wall)
+	var top := 0.6 + h
+	var rise := 2.6
+	add_mesh(_gable, wall, Transform3D(Basis.from_scale(Vector3(d, rise, w)).rotated(Vector3.UP, PI * 0.5), Vector3(c.x, top + rise * 0.5, c.y)))
+	var pitch := atan2(rise, d * 0.5)
+	var slope := Vector2(rise, d * 0.5).length() + 0.7
+	for s in [-1.0, 1.0]:
+		var xf := Transform3D(Basis(Vector3.RIGHT, s * pitch), Vector3(c.x, top + rise * 0.5 + 0.02, c.y + s * (d * 0.25 + 0.15)))
+		add_box_xf(xf, Vector3(w + 1.0, 0.18, slope), roof, true)
+	add_box(Vector3(c.x + w * 0.3, top + rise * 0.8, c.y - f * 1.5), Vector3(0.8, 2.6, 0.8), _shared("#7a4a3a"), false)
+	# Porch, door and windows
+	var front := c.y + f * d * 0.5
+	add_box(Vector3(c.x, 0.4, front + f * 1.1), Vector3(w * 0.7, 0.45, 2.2), _trunk_mat, false)
+	add_box(Vector3(c.x, 3.3, front + f * 1.1), Vector3(w * 0.7 + 0.5, 0.16, 2.6), roof, false)
+	for s in [-1.0, 1.0]:
+		add_box(Vector3(c.x + s * w * 0.33, 1.9, front + f * 2.0), Vector3(0.16, 2.7, 0.16), trim, false)
+	add_box(Vector3(c.x, 1.7, front + f * 0.04), Vector3(1.2, 2.3, 0.1), trim, false)
+	add_box(Vector3(c.x, 1.65, front + f * 0.08), Vector3(0.95, 2.1, 0.1), _shared(["#6a2a22", "#2a4a3a", "#2c3e5a"][drng.randi() % 3]), false)
+	for floor_y in ([2.1] if h < 4.0 else [2.1, 5.0]):
+		for s in [-1.0, 1.0]:
+			for face in [-1.0, 1.0]:
+				var wz: float = c.y + face * (d * 0.5 + 0.03)
+				add_box(Vector3(c.x + s * w * 0.3, floor_y, wz), Vector3(1.5, 1.5, 0.08), trim, false)
+				add_box(Vector3(c.x + s * w * 0.3, floor_y, wz + face * 0.03), Vector3(1.24, 1.24, 0.08), _window_mat(), false)
+				var wx: float = c.x + face * (w * 0.5 + 0.03)
+				add_box(Vector3(wx, floor_y, c.y + s * d * 0.25), Vector3(0.08, 1.5, 1.5), trim, false)
+				add_box(Vector3(wx + face * 0.03, floor_y, c.y + s * d * 0.25), Vector3(0.08, 1.24, 1.24), _window_mat(), false)
+	add_box(Vector3(c.x, 0.24, front + f * 5.0), Vector3(1.4, 0.05, 6.0), _sidewalk_mat, false)
+	for s in [-1.0, 1.0]:
+		plant("bush", Vector3(c.x + s * w * 0.4, 0.15, front + f * 0.9), 0.6)
+	plant("oak", Vector3(c.x + w * 0.62, 0.1, c.y - f * d * 0.75), 0.9)
+	buildings.append({"rect": Rect2(c.x - w * 0.5, c.y - d * 0.5, w, d), "h": top + 0.4, "house": true})
+
+
+var _shared_mats: Dictionary = {}
+var _home_glass: StandardMaterial3D
+
+
+func _shared(color: String) -> StandardMaterial3D:
+	if not _shared_mats.has(color):
+		_shared_mats[color] = _plain(Color(color), 0.85)
+	return _shared_mats[color]
+
+
+func _window_mat() -> StandardMaterial3D:
+	if _home_glass == null:
+		_home_glass = _plain(Color("#2a3a44"), 0.12)
+		_home_glass.metallic = 0.4
+	return _home_glass
 
 
 ## Gotham: stepped crowns, spires and gargoyles on the rooftops.
@@ -1038,8 +1214,8 @@ func _build_farm(rect: Rect2) -> void:
 	var c := rect.get_center()
 	var crops := [Color("#c8a83a"), Color("#5a8a2a"), Color("#7a9a3a"), Color("#a8803a")]
 	var col: Color = crops[rng.randi() % crops.size()]
-	add_box(Vector3(c.x, 0.18, c.y), Vector3(rect.size.x - 2.0, 0.1, rect.size.y - 2.0), _plain(col.darkened(0.25)), false)
-	var rows := _plain(col)
+	add_box(Vector3(c.x, 0.18, c.y), Vector3(rect.size.x - 2.0, 0.1, rect.size.y - 2.0), _shared("#54442f"), false)
+	var rows := _surface(preload("res://shaders/lawn.gdshader"), {"blade": col.darkened(0.55).lerp(Color("#3a3a2c"), 0.4)})
 	for k in 10:
 		add_box(Vector3(c.x - rect.size.x * 0.42 + k * rect.size.x * 0.093, 0.7, c.y), Vector3(1.2, 1.1, rect.size.y - 8.0), rows, false)
 	# Fence
@@ -1110,25 +1286,31 @@ func _scatter_crates(rect: Rect2, count: int) -> void:
 
 
 func _tree(p: Vector3, palm := false) -> void:
-	if palm:
-		var h := rng.randf_range(7.0, 10.0)
-		for k in 5:
-			var t0 := float(k) / 5.0
-			add_box(p + Vector3(t0 * 0.6, h * (t0 + 0.1), 0), Vector3(0.45, h / 5.0 + 0.1, 0.45), _trunk_mat, k == 0)
-		for f in 6:
-			var ang := f * TAU / 6.0
-			add_box(p + Vector3(0.6 + cos(ang) * 1.6, h + 0.2, sin(ang) * 1.6), Vector3(3.4, 0.15, 0.9), _palm_mat, false, -ang)
-		return
-	var h := rng.randf_range(3.0, 5.0)
-	add_box(p + Vector3.UP * h * 0.5, Vector3(0.6, h, 0.6), _trunk_mat)
-	var leaf := rng.randf_range(3.0, 4.5)
-	add_box(p + Vector3.UP * (h + leaf * 0.35), Vector3(leaf, leaf * 0.8, leaf), _leaf_mat, false, rng.randf() * PI)
-	add_box(p + Vector3.UP * (h + leaf * 0.85), Vector3(leaf * 0.65, leaf * 0.55, leaf * 0.65), _leaf_mat, false, rng.randf() * PI)
+	rng.randf()   # (these keep the layout of every city as it was)
+	if not palm:
+		rng.randf()
+		rng.randf()
+		rng.randf()
+	var at := Vector3(p.x, maxf(0.05, Terrain.height_at(p.x, p.z)) if kind == "metro" else 0.05, p.z)
+	plant("palm" if palm else "oak", at, drng.randf_range(0.8, 1.25))
+	add_cylinder_collision(at + Vector3.UP * 2.0, 0.35, 4.0)
 
 
 func _build_park(rect: Rect2, big: bool, palms := false) -> void:
+	parks.append(rect)
 	var c := rect.get_center()
 	add_box(Vector3(c.x, 0.2, c.y), Vector3(rect.size.x - 4.0, 0.1, rect.size.y - 4.0), _grass_mat, false)
+	# Crossing paths, a ring round the middle, hedges at the corners.
+	add_box(Vector3(c.x, 0.27, c.y), Vector3(rect.size.x - 4.0, 0.04, 3.2), _sidewalk_mat, false)
+	add_box(Vector3(c.x, 0.27, c.y), Vector3(3.2, 0.045, rect.size.y - 4.0), _sidewalk_mat, false)
+	add_box(Vector3(c.x, 0.27, c.y), Vector3(17.0, 0.05, 17.0), _sidewalk_mat, false, PI * 0.25)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			for k in 5:
+				plant("bush", Vector3(c.x + sx * (27.0 - k * 1.7), 0.2, c.y + sz * 28.0), 0.75)
+				plant("bush", Vector3(c.x + sx * 28.0, 0.2, c.y + sz * (27.0 - k * 1.7)), 0.75)
+			if not palms:
+				plant("oak", Vector3(c.x + sx * 17.0, 0.1, c.y + sz * 17.0), 1.2)
 	var n := 12 if big else 7
 	for k in n:
 		var p := Vector3(rng.randf_range(rect.position.x + 5, rect.end.x - 5), 0, rng.randf_range(rect.position.y + 5, rect.end.y - 5))
@@ -1161,7 +1343,6 @@ func _build_court(rect: Rect2) -> void:
 		add_box(Vector3(c.x + side * 14.0, 2.0, c.y), Vector3(0.3, 4.0, 0.3), _dark_mat)
 		add_box(Vector3(c.x + side * 13.5, 3.6, c.y), Vector3(0.2, 1.2, 1.8), _plain(Color("#f0f0f0")), false)
 		_hoop(Vector3(c.x + side * 13.2, 3.1, c.y), side)
-	_label("FREELAND COURTS", Vector3(c.x, 6, c.y), 1.8, Color("#ffd27a"))
 
 
 func _build_streetlights(c: Vector2) -> void:
@@ -1169,12 +1350,36 @@ func _build_streetlights(c: Vector2) -> void:
 	for i in range(N + 1):
 		for j in range(N + 1):
 			if (i + j) % 2 == 1:
+				if i > 0 and j > 0 and i < N and j < N:
+					_traffic_light(Vector3(c.x - HALF + i * CELL, 0, c.y - HALF + j * CELL))
 				continue
 			var x := c.x - HALF + i * CELL + ROAD * 0.5 + 1.0
 			var z := c.y - HALF + j * CELL + ROAD * 0.5 + 1.0
 			add_box(Vector3(x, 3.5, z), Vector3(0.25, 7.0, 0.25), pole, false)
 			add_box(Vector3(x - 0.8, 7.0, z - 0.8), Vector3(1.8, 0.15, 0.3), pole, false, PI * 0.25)
 			add_box(Vector3(x - 1.3, 6.85, z - 1.3), Vector3(0.6, 0.15, 0.6), _lamp_mat, false, PI * 0.25)
+
+
+## Signals on two corners of a junction, on arms over the lanes.
+func _traffic_light(p: Vector3) -> void:
+	for s in [-1.0, 1.0]:
+		var foot := p + Vector3(s * 9.0, 0, s * 9.0)
+		add_box(foot + Vector3.UP * 3.1, Vector3(0.2, 6.2, 0.2), _dark_mat, false)
+		add_box(foot + Vector3(-s * 2.6, 6.0, 0), Vector3(5.2, 0.14, 0.14), _dark_mat, false)
+		var head := foot + Vector3(-s * 5.0, 5.6, 0)
+		add_box(head, Vector3(0.42, 1.2, 0.36), _shared("#c9a227"), false)
+		for k in 3:
+			add_box(head + Vector3(0, 0.36 - k * 0.36, s * 0.19), Vector3(0.24, 0.24, 0.04), _signal_mats()[k], false)
+
+
+var _signals: Array = []
+
+
+func _signal_mats() -> Array:
+	if _signals.is_empty():
+		for c in ["#e0322a", "#e0a02a", "#2ad06a"]:
+			_signals.append(_plain(Color(c), 0.4, 0.9 if c == "#2ad06a" else 0.15))
+	return _signals
 
 
 func _build_shore(index: int, c: Vector2) -> void:
@@ -1191,7 +1396,6 @@ func _build_shore(index: int, c: Vector2) -> void:
 			landmarks.append({"name": "Star City Docks", "pos": Vector3(c.x - 200.0, 0.5, c.y + LAND + 30.0), "district": "Star City"})
 		2:
 			# National City beach along the south and west shores
-			add_box(Vector3(c.x, -0.2, c.y + LAND + 25.0), Vector3(LAND * 2.0, 0.6, 50.0), _sand_mat)
 			extra_land.append({"rect": Rect2(c.x - LAND, c.y + LAND, LAND * 2.0, 50.0), "name": "National City Beach"})
 			for k in 16:
 				_tree(Vector3(c.x - LAND + 20.0 + k * 45.0, 0, c.y + LAND + 10.0), true)
@@ -1199,23 +1403,24 @@ func _build_shore(index: int, c: Vector2) -> void:
 
 
 func _build_bridges() -> void:
-	# Four suspension bridges ring the bay along the islands' central avenues.
 	for pair in BRIDGE_PAIRS:
 		var a: Vector2 = ISLAND_CENTERS[pair[0]]
 		var b: Vector2 = ISLAND_CENTERS[pair[1]]
 		var d := (b - a).normalized()
-		_bridge(a + d * LAND, b - d * LAND, ROAD + 6.0)
+		var edge := HALF + ROAD * 0.5
+		_bridge(a + d * edge, b - d * edge, ROAD + 2.0)
 
 
 func _bridge(a: Vector2, b: Vector2, width: float) -> void:
 	var along_x := absf(b.x - a.x) > absf(b.y - a.y)
-	var length := a.distance_to(b) + 20.0
+	var length := a.distance_to(b)
 	var mid := (a + b) * 0.5
 	var size := Vector3(length, 1.0, width) if along_x else Vector3(width, 1.0, length)
 	add_box(Vector3(mid.x, -0.48, mid.y), size, _concrete_mat)
 	var deck := PlaneMesh.new()
 	deck.size = Vector2(size.x, size.z)
-	_mesh_instance(deck, Transform3D(Basis(), Vector3(mid.x, 0.03, mid.y)), _road_mat)
+	_mesh_instance(deck, Transform3D(Basis(), Vector3(mid.x, 0.05, mid.y)),
+		_surface(ROAD_SHADER, {"asphalt": load(Facades.DIR + "T_Concrete_Asphalt_BaseColor.jpg"), "mode": 2 if along_x else 3, "centre": mid}))
 	var rect := Rect2(mid.x - size.x * 0.5, mid.y - size.z * 0.5, size.x, size.z)
 	bridges.append(rect)
 	# Railings, two towers and cables
@@ -1270,67 +1475,54 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 			"queen":
 				var qh := 210.0 * float(spec.get("height", 1.0))
 				_hollow_tower(rect.grow(-14.0), "queen_consolidated", qh, _glass_mats[0], Color("#3aff6a"))
-				_label("QUEEN CONSOLIDATED", base + Vector3(0, 32, 0), 4.0, Color("#d8ffe0"))
 				_add_landmark("Queen Consolidated", front, district, "queen_consolidated")
 			"verdant":
 				_hollow(rect.grow(-12.0), "bunker", 10.0, _dark_mat)
-				_label("VERDANT", base + Vector3(0, 13, 0), 3.0, Color("#3aff6a"))
 				add_box(Vector3(bc.x, 4.5, rect.position.y + 11.5), Vector3(12.0, 1.0, 0.4), _plain(Color("#3aff6a"), 0.4, 3.0), false)
 				_add_landmark("Verdant", front, "The Glades", "bunker")
 				# The Arrowbike, parked outside.
 				parked.append({"kind": "bike", "xform": Transform3D(Basis(Vector3.UP, PI * 0.5), front + Vector3(9.0, -0.4, 1.0))})
 			"scpd":
 				_add_building(rect.grow(-8.0), 26.0, facade_mats[0][2])
-				_label("SCPD", base + Vector3(0, 30, 0), 3.5, Color("#bcd4ff"))
 				_add_landmark("SCPD", front, district)
 			"star_labs":
 				_star_labs(base)
 				_add_landmark("S.T.A.R. Labs", Vector3(bc.x, 0.5, bc.y - 30.0), district, "star_labs")
 			"ccpd":
 				_hollow(rect.grow(-8.0), "ccpd", 24.0, facade_mats[1][1])
-				_label("CCPD", base + Vector3(0, 28, 0), 4.0, Color("#bcd4ff"))
 				_add_landmark("CCPD", front, district, "ccpd")
 			"jitters":
 				var r := rect.grow(-6.0)
 				_add_building(Rect2(r.position + Vector2(0, r.size.y * 0.45), Vector2(r.size.x, r.size.y * 0.55)), 30.0, facade_mats[1][0])
 				_hollow(Rect2(r.position, Vector2(r.size.x, r.size.y * 0.4)), "jitters", 7.0, _plain(Color("#6a3a22")))
 				add_box(Vector3(bc.x, 5.6, r.position.y - 0.3), Vector3(16.0, 1.0, 0.3), _plain(Color("#ffd27a"), 0.4, 2.0), false)
-				_label("JITTERS", Vector3(bc.x, 9.5, r.position.y), 2.5, Color("#ffd27a"))
 				_add_landmark("Jitters", Vector3(bc.x, 0.5, r.position.y - 3.0), district, "jitters")
 			"picture_news":
 				_add_building(rect.grow(-8.0), 45.0, facade_mats[1][2])
-				_label("PICTURE NEWS", base + Vector3(0, 49, 0), 3.0, Color("#ffffff"))
 				_add_landmark("Picture News", front, district)
 			"catco":
 				_hollow(rect.grow(-12.0), "catco", 180.0 * float(spec.get("height", 1.0)), facade_mats[2][0])
 				add_box(Vector3(bc.x, 176.0 * float(spec.get("height", 1.0)), bc.y), Vector3(40.4, 1.2, 40.4), _plain(Color("#ffffff"), 0.5, 2.0), false)
 				add_box(base + Vector3(0, 120, -(rect.size.y * 0.5 - 12.0) - 2.5), Vector3(14, 0.6, 5), _concrete_mat)
-				_label("CATCO", base + Vector3(0, 188, 0), 8.0, Color("#ffffff"))
 				_add_landmark("CatCo Worldwide", front, district, "catco")
 			"deo":
 				_hollow(rect.grow(-14.0), "deo", 120.0, _dark_mat)
 				add_box(Vector3(bc.x, 116.0, bc.y), Vector3(36.4, 1.2, 36.4), _plain(Color("#4fa8ff"), 0.5, 2.0), false)
 				add_box(base + Vector3(0, 121.0, 0), Vector3(16, 0.4, 16), _plain(Color("#3a3a3a")))
-				_label("D.E.O.", base + Vector3(0, 130, 0), 4.0, Color("#bcd4ff"))
 				_add_landmark("The D.E.O.", front, district, "deo")
 			"lcorp":
 				_hollow_tower(rect.grow(-14.0), "l_corp", 150.0, _glass_mats[2], Color("#c8d8e8"))
-				_label("L-CORP", base + Vector3(0, 158, 0), 4.0, Color("#e8f0f8"))
 				_add_landmark("L-Corp", front, district, "l_corp")
 			"garfield":
 				_hollow(rect.grow(-6.0), "garfield", 12.0, facade_mats[3][0])
-				_label("GARFIELD HIGH", base + Vector3(0, 15, 0), 3.0, Color("#ffe0a0"))
 				_add_landmark("Garfield High", front, district, "garfield")
 			"wayne_tower":
 				var wr := rect.grow(-16.0)
 				_hollow(wr, "batcave", 260.0 * float(spec.get("height", 1.0)), facade_mats[4][1])
 				_gothic_crown(wr, 260.0 * float(spec.get("height", 1.0)), facade_mats[4][1])
-				_label("W", base + Vector3(0, 240, -(wr.size.y * 0.5) - 0.5), 14.0, Color("#ffd27a"))
-				_label("WAYNE TOWER", base + Vector3(0, 26, -(wr.size.y * 0.5) - 1.0), 3.0, Color("#e8d8b0"))
 				_add_landmark("Wayne Tower", front, district, "batcave")
 			"gcpd":
 				_add_building(rect.grow(-8.0), 34.0, facade_mats[4][2])
-				_label("GCPD", base + Vector3(0, 38, 0), 4.0, Color("#bcd4ff"))
 				# The Bat-Signal and its beam into the clouds
 				add_box(base + Vector3(0, 36, 0), Vector3(3.0, 2.4, 3.0), _steel_mat)
 				add_box(base + Vector3(0, 37.6, 0), Vector3(2.6, 0.2, 2.6), _plain(Color("#fff2c0"), 0.2, 4.0), false)
@@ -1345,7 +1537,6 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 				bm.cull_mode = BaseMaterial3D.CULL_DISABLED
 				var tilt := Basis(Vector3.RIGHT, -0.35)
 				_mesh_instance(beam, Transform3D(tilt, base + Vector3(0, 38, 0) + tilt * Vector3(0, 160, 0)), bm)
-				_label("GCPD - BAT-SIGNAL", base + Vector3(0, 4, -(rect.size.y * 0.5) + 6.0), 1.5, Color("#ffe8a0"))
 				_add_landmark("GCPD", front, district)
 			"arkham":
 				var ar := rect.grow(-6.0)
@@ -1354,11 +1545,9 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 				add_box(Vector3(ar.get_center().x, 25.0, ar.get_center().y), Vector3(16, 18, 16), facade_mats[4][0])
 				for side in [-1.0, 1.0]:
 					add_box(Vector3(bc.x + side * (BLOCK * 0.5 - 1.0), 2.0, bc.y), Vector3(0.5, 4.0, BLOCK), _steel_mat)
-				_label("ARKHAM ASYLUM", base + Vector3(0, 40, 0), 3.0, Color("#c8e0c0"))
 				_add_landmark("Arkham Asylum", front, district, "arkham")
 			"crows":
 				_tower(rect.grow(-14.0), 140.0, _glass_mats[4], Color("#ff3a3a"))
-				_label("CROWS SECURITY", base + Vector3(0, 146, 0), 4.0, Color("#ff9a9a"))
 				_add_landmark("Crows Security", front, district)
 			"kent_farm":
 				_red_barn(Rect2(rect.position + Vector2(30, 24), Vector2(22, 30)))
@@ -1370,13 +1559,11 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 				_mesh_instance(silo, Transform3D(Basis(), Vector3(rect.end.x - 6.0, 9.0, rect.end.y - 6.0)), _plain(Color("#b8bcc0"), 0.5))
 				add_cylinder_collision(Vector3(rect.end.x - 6.0, 9.0, rect.end.y - 6.0), 3.2, 18.0)
 				add_box(Vector3(bc.x, 0.18, bc.y), Vector3(BLOCK - 2.0, 0.1, BLOCK - 2.0), _grass_mat, false)
-				_label("KENT FARM", Vector3(bc.x, 3.0, rect.position.y - 1.0), 1.5, Color("#ffffff"))
 				_add_landmark("Kent Farm", Vector3(rect.position.x + 41.0, 0.5, rect.position.y + 20.0), district, "kent_barn")
 			"jsa_hq":
 				var brick := _plain(Color("#7a3a2a"))
 				_hollow(rect.grow(-14.0), "jsa_hq", 16.0, brick)
 				add_box(Vector3(bc.x, 16.8, bc.y), Vector3(rect.size.x - 26.0, 1.0, rect.size.y - 26.0), _plain(Color("#3a2a1e")), false)
-				_label("JUSTICE SOCIETY OF AMERICA", base + Vector3(0, 18.5, 0), 2.2, Color("#ffd23a"))
 				_add_landmark("JSA Headquarters", Vector3(bc.x, 0.5, rect.position.y + 12.0), district, "jsa_hq")
 			"water_tower":
 				for k in 4:
@@ -1387,21 +1574,17 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 				tank.bottom_radius = 7.0
 				tank.height = 8.0
 				_mesh_instance(tank, Transform3D(Basis(), Vector3(bc.x, 24.0, bc.y)), _plain(Color("#d8dce0"), 0.5))
-				_label("SMALLVILLE", Vector3(bc.x, 24.0, bc.y - 7.2), 2.5, Color("#2a4a8a"))
 				_add_landmark("Smallville Water Tower", front, district)
 			"smallville_high":
 				_add_building(rect.grow(-8.0), 10.0, facade_mats[5][1])
-				_label("SMALLVILLE HIGH - HOME OF THE CROWS", base + Vector3(0, 13, 0), 2.0, Color("#ffe0a0"))
 				_add_landmark("Smallville High", front, district)
 			"main_street":
 				for k in 4:
 					var sr := Rect2(rect.position + Vector2(2 + k * 15.5, 2), Vector2(13, 18))
 					_add_building(sr, rng.randf_range(6.0, 9.0), facade_mats[5][k % 3])
-				_label("MAIN STREET", Vector3(bc.x, 12, rect.position.y), 1.8, Color("#ffffff"))
 				_add_landmark("Smallville Main Street", front, district)
 			"kcpd":
 				_add_building(rect.grow(-8.0), 28.0, facade_mats[6][0])
-				_label("KCPD", base + Vector3(0, 32, 0), 4.0, Color("#bcd4ff"))
 				_add_landmark("KCPD", front, district)
 			"steel_mill":
 				var mill := rect.grow(-6.0)
@@ -1415,14 +1598,12 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 					_mesh_instance(stack, Transform3D(Basis(), sp), facade_mats[6][0])
 					add_cylinder_collision(sp, 2.2, 50.0)
 					add_box(sp + Vector3(0, 23.0, 0), Vector3(3.6, 1.0, 3.6), _plain(Color("#ff7a2a"), 0.4, 2.5), false)
-				_label("KEYSTONE STEEL", base + Vector3(0, 26, -8), 3.0, Color("#ffb070"))
 				_add_landmark("Keystone Steel Mill", front, district)
 			"flash_museum":
 				_add_building(rect.grow(-10.0), 16.0, _plain(Color("#d8ccb0")))
 				for k in 6:
 					add_box(Vector3(rect.position.x + 14.0 + k * 7.2, 7.0, rect.position.y + 9.0), Vector3(1.4, 14.0, 1.4), _plain(Color("#f0ead8")))
 				add_box(Vector3(bc.x, 18.0, rect.position.y + 10.0), Vector3(8.0, 4.0, 0.4), _plain(Color("#ffd23a"), 0.3, 2.5), false)
-				_label("FLASH MUSEUM", base + Vector3(0, 21, -12), 3.0, Color("#ffd23a"))
 				_add_landmark("Flash Museum", front, district)
 			"daily_planet":
 				var dp := rect.grow(-14.0)
@@ -1437,11 +1618,9 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 				ring.inner_radius = 12.0
 				ring.outer_radius = 13.0
 				_mesh_instance(ring, Transform3D(Basis(Vector3.FORWARD, 0.4), base + Vector3(0, dh + 20.0, 0)), _plain(Color("#f0d070"), 0.3, 1.2))
-				_label("DAILY PLANET", base + Vector3(0, dh + 5.0, -(dp.size.y * 0.5) - 1.0), 6.0, Color("#ffe090"))
 				_add_landmark("The Daily Planet", front, district)
 			"lexcorp":
 				_tower(rect.grow(-14.0), 220.0 * float(spec.get("height", 1.0)), _glass_mats[7], Color("#7aff7a"))
-				_label("LEXCORP", base + Vector3(0, 226 * float(spec.get("height", 1.0)), 0), 6.0, Color("#b0ffb0"))
 				_add_landmark("LexCorp Tower", front, district)
 			"superman_statue":
 				add_box(Vector3(bc.x, 0.2, bc.y), Vector3(BLOCK - 2.0, 0.2, BLOCK - 2.0), _grass_mat, false)
@@ -1450,26 +1629,21 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 				add_box(Vector3(bc.x, 11.0, bc.y), Vector3(4.0, 10.0, 2.2), bronze)
 				add_box(Vector3(bc.x, 17.5, bc.y), Vector3(2.0, 2.4, 2.0), bronze, false)
 				add_box(Vector3(bc.x, 13.0, bc.y + 1.6), Vector3(6.0, 9.0, 0.3), _plain(Color("#9a2020"), 0.6), false)
-				_label("SUPERMAN - CENTENNIAL PARK", Vector3(bc.x, 7.0, rect.position.y + 26.0), 1.6, Color("#ffffff"))
 				_add_landmark("Centennial Park", Vector3(bc.x, 0.5, rect.position.y + 20.0), district)
 			"blue_valley_high":
 				_add_building(rect.grow(-6.0), 11.0, facade_mats[8][2])
-				_label("BLUE VALLEY HIGH - HOME OF THE WILDCATS", base + Vector3(0, 14, 0), 2.0, Color("#ffd23a"))
 				_add_landmark("Blue Valley High", front, district)
 			"pit_stop":
 				_add_building(Rect2(rect.position + Vector2(14, 12), Vector2(34, 18)), 6.0, _plain(Color("#c83a2a")))
 				add_box(Vector3(bc.x, 8.5, rect.position.y + 11.5), Vector3(16.0, 2.0, 0.3), _plain(Color("#ffe060"), 0.4, 2.5), false)
-				_label("THE PIT STOP DINER", Vector3(bc.x, 11.0, rect.position.y + 11.0), 1.6, Color("#ffe060"))
 				_add_landmark("The Pit Stop", Vector3(bc.x, 0.5, rect.position.y + 6.0), district)
 			"whitmore_house":
 				_farmhouse(Rect2(rect.position + Vector2(18, 14), Vector2(24, 18)), _plain(Color("#e8e0cc")))
 				add_box(Vector3(bc.x, 0.18, bc.y), Vector3(BLOCK - 2.0, 0.1, BLOCK - 2.0), _grass_mat, false)
-				_label("WHITMORE-DUGAN HOUSE", Vector3(bc.x, 4.0, rect.position.y + 2.0), 1.2, Color("#ffffff"))
 				_add_landmark("Courtney's House", Vector3(bc.x, 0.5, rect.position.y + 8.0), district)
 			"clinic":
 				_add_building(rect.grow(-10.0), 14.0, _plain(Color("#d8d0c4")))
 				add_box(Vector3(bc.x, 9.0, rect.position.y + 9.7), Vector3(3.0, 3.0, 0.3), _plain(Color("#e03030"), 0.4, 2.0), false)
-				_label("FREELAND CLINIC", base + Vector3(0, 17, 0), 2.5, Color("#ffffff"))
 				_add_landmark("Freeland Clinic", front, district)
 
 
@@ -1483,7 +1657,6 @@ func _build_bay_landmarks() -> void:
 	for k in 6:
 		add_box(Vector3(BAY_X - 40 + k * 16.0, 0.3, pad.end.y - 1.0), Vector3(0.4, 0.6, 0.4), _plain(Color("#6ad0ff"), 0.2, 3.0), false)
 	extra_land.append({"rect": pad, "name": "Waverider Landing Pad"})
-	_label("TIME BUREAU PAD", Vector3(BAY_X, 3.0, pad.end.y - 2.0), 1.6, Color("#bfe8ff"))
 	landmarks.append({"name": "The Waverider", "pos": Vector3(BAY_X, 0.5, -462), "district": "Waverider Landing Pad"})
 
 
@@ -1510,7 +1683,6 @@ func _hollow(r: Rect2, room: String, total_h: float, m: Material) -> void:
 	buildings.append({"rect": r, "h": total_h})
 	# A lit entrance so it's easy to spot from the street.
 	add_box(Vector3(c.x, dh + 0.25, r.position.y - 0.25), Vector3(dw + 1.2, 0.35, 1.0), _plain(Color("#ffe2a0"), 0.4, 2.5), false)
-	_label("ENTRANCE", Vector3(c.x, dh + 0.9, r.position.y - 0.4), 0.4, Color("#ffe8b0"))
 	# The room sits just behind the doorway, turned to face the street.
 	var origin := Vector3(c.x, 0.18, r.position.y + t + 0.05 + size.z * 0.5)
 	interior_slots[room] = {"origin": origin, "yaw": PI}
@@ -1575,9 +1747,7 @@ func _star_labs(base: Vector3) -> void:
 	_body.add_child(top)
 	# Entrance canopy facing the road
 	add_box(base + Vector3(0, 4.5, -27.0), Vector3(12.0, 0.5, 6.0), _plain(Color("#cfd6dd")), false)
-	_label("ENTRANCE", base + Vector3(0, 5.4, -27.5), 0.45, Color("#e0f0ff"))
 	buildings.append({"rect": Rect2(base.x - 25, base.z - 25, 50, 50), "h": 18.0})
-	_label("S.T.A.R. LABS", base + Vector3(0, 30, 0), 4.0, Color("#e0f0ff"))
 
 
 func _build_iron_heights() -> void:
@@ -1597,8 +1767,7 @@ func _build_iron_heights() -> void:
 		for cz in [-1.0, 1.0]:
 			add_box(Vector3(c.x + cx * s * 0.5, 9.0, c.y + cz * s * 0.5), Vector3(5, 18, 5), _plain(Color("#6a6a6a")))
 	_hollow(Rect2(c.x - 40, c.y - 25, 80, 50), "iron_heights", 18.0, _plain(Color("#7a7a74")))
-	_label("IRON HEIGHTS", Vector3(c.x, 26, c.y), 4.0, Color("#ffb0a0"))
-	_bridge(Vector2(ISLAND_CENTERS[1].x + LAND, c.y), Vector2(c.x - half, c.y), ROAD)
+	_bridge(Vector2(ISLAND_CENTERS[1].x + HALF + ROAD * 0.5, c.y), Vector2(c.x - half, c.y), ROAD)
 	landmarks.append({"name": "Iron Heights", "pos": Vector3(c.x - 90.0, 0.5, c.y), "district": "Iron Heights"})
 
 
@@ -1607,10 +1776,8 @@ func _build_iron_heights() -> void:
 func _build_lian_yu() -> void:
 	var c := LIAN_YU
 	var half := 230.0
-	add_box(Vector3(c.x, -1.5, c.y), Vector3(half * 2.0, 3.0, half * 2.0), _plain(Color("#4a6a34")))
-	add_box(Vector3(c.x, -0.2, c.y), Vector3(half * 2.0 + 30.0, 0.6, half * 2.0 + 30.0), _sand_mat, false)
-	extra_land.append({"rect": Rect2(c.x - half - 15.0, c.y - half - 15.0, half * 2.0 + 30.0, half * 2.0 + 30.0), "name": "Lian Yu"})
-	var hill_mat := _plain(Color("#3a5a2c"))
+	extra_land.append({"rect": Rect2(c.x - 210.0, c.y - 210.0, 420.0, 420.0), "name": "Lian Yu"})
+	var hill_mat := _grass_mat
 	for k in 6:
 		var hp := Vector3(c.x + rng.randf_range(-150, 150), 0, c.y + rng.randf_range(-150, 150))
 		var r := rng.randf_range(30.0, 60.0)
@@ -1631,7 +1798,6 @@ func _build_lian_yu() -> void:
 	var wreck := Vector3(c.x + 60, 0, c.y + 90)
 	add_box(wreck + Vector3(0, 2.0, 0), Vector3(3.5, 3.5, 22.0), _plain(Color("#c8c8c0")), true, 0.4)
 	add_box(wreck + Vector3(4, 1.2, 2), Vector3(18.0, 0.6, 4.0), _plain(Color("#b8b8b0")), true, 0.6)
-	_label("LIAN YU", Vector3(c.x, 40, c.y), 8.0, Color("#d8ffd0"))
 	landmarks.append({"name": "Lian Yu", "pos": Vector3(c.x + 40, 0.5, c.y + 120), "district": "Lian Yu"})
 
 
@@ -1649,7 +1815,6 @@ func _build_western() -> void:
 	dirt.size = Vector2(ROAD * 1.5, REALM_HALF * 2.0)
 	_mesh_instance(dirt, Transform3D(Basis(), Vector3(0, 0.02, 0)), _plain(Color("#a88a5a")))
 	var wood := [_plain(Color("#7a5a3a")), _plain(Color("#8a6a44")), _plain(Color("#6a4a2e"))]
-	var names := ["SALOON", "SHERIFF", "BANK", "GENERAL STORE", "HOTEL", "STABLES", "TELEGRAPH"]
 	for side in [-1.0, 1.0]:
 		for k in 9:
 			var z := -260.0 + k * 62.0
@@ -1659,8 +1824,6 @@ func _build_western() -> void:
 			r.position.x = (14.0 if side > 0 else -14.0 - w)
 			_add_building(r, h, wood[rng.randi() % 3])
 			add_box(Vector3(r.get_center().x - side * (w * 0.5 + 1.5), 3.2, r.get_center().y), Vector3(3.0, 0.3, 22.0), wood[0], false)
-			if k < names.size() and side > 0 or k % 3 == 0:
-				_label(names[(k + (0 if side > 0 else 3)) % names.size()], Vector3(r.get_center().x - side * w * 0.5, h + 2.0, r.get_center().y), 1.8, Color("#f0e0b0"))
 	var rock := _plain(Color("#a86a44"))
 	for k in 14:
 		var ang := rng.randf() * TAU
@@ -1709,11 +1872,9 @@ func _build_antimatter() -> void:
 	add_box(Vector3(0, 90, -300), Vector3(40, 180, 40), _plain(Color("#120608"), 0.4))
 	add_box(Vector3(0, 200, -300), Vector3(20, 40, 20), _plain(Color("#120608"), 0.4))
 	add_box(Vector3(0, 150, -279), Vector3(10, 10, 1), _plain(Color("#ff2a3a"), 0.3, 5.0), false)
-	_label("THE ANTI-MATTER UNIVERSE", Vector3(0, 60, -150), 10.0, Color("#ff8a9a"))
 	landmarks.append({"name": "Anti-Monitor's Tower", "pos": Vector3(0, 0.5, -250), "district": "The Anti-Matter Universe"})
 	landmarks.append({"name": "Anti-Matter Plains", "pos": Vector3(0, 0.5, 0), "district": "The Anti-Matter Universe"})
 	add_box(Vector3(0, 40, 60), Vector3(3, 80, 3), _plain(Color("#ffffff"), 0.2, 4.0), false)
-	_label("THE WAY HOME", Vector3(0, 6, 60), 2.0, Color("#ffffff"))
 	doors.append({"name": "Way home", "pos": Vector3(0, 0.5, 60), "interior": "exit_speedforce"})
 
 
@@ -1732,7 +1893,6 @@ func _build_vanishing_point() -> void:
 		add_box(Vector3(x, 0.02, 0), Vector3(1.0, 0.05, 480), trim, false)
 	# The Bureau: a tall central building and timeship hangars
 	_add_building(Rect2(-40, -160, 80, 60), 70.0, facade_mats[2][1])
-	_label("TIME BUREAU", Vector3(0, 76, -130), 6.0, Color("#e0d8ff"))
 	for k in 4:
 		var hx := -150.0 + k * 100.0
 		_add_building(Rect2(hx - 20, 60, 40, 30), 18.0, _dark_mat)
@@ -1813,9 +1973,6 @@ func _build_argo() -> void:
 	var dmi := _mesh_instance(dome, Transform3D(Basis(), Vector3(0, 0, 0)), dm)
 	dmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_build_space_backdrop()
-	_label("ARGO CITY", Vector3(0, 50, 0), 8.0, Color("#bfe8ff"))
-	_label("THE HOUSE OF EL", Vector3(0, 6, -40), 2.0, Color("#ffd23a"))
-	_label("HALL OF ELDERS", Vector3(0, 66, -40), 3.0, Color("#bfe8ff"))
 	landmarks.append({"name": "Argo City Plaza", "pos": Vector3(0, 0.5, 20), "district": "Argo City"})
 	landmarks.append({"name": "Hall of Elders", "pos": Vector3(0, 0.5, -36), "district": "Argo City"})
 	landmarks.append({"name": "The Dome's Edge", "pos": Vector3(0, 0.5, 330), "district": "Argo City"})
@@ -1934,7 +2091,6 @@ func _build_speed_force() -> void:
 	core.radius = 38.0
 	core.height = 76.0
 	_mesh_instance(core, Transform3D(Basis(), Vector3(0, 70, vortex_z - 260.0)), FX.glow_mat(Color("#ffffff"), 0.85))
-	_label("THE TIME VORTEX", Vector3(0, 150, vortex_z), 5.0, Color("#bfe0ff"))
 	# Memories: pieces of Barry's life floating in the void.
 	var memories := [
 		["THE ALLEN HOUSE, 2000", "#8a6a4a", "house"], ["S.T.A.R. LABS", "#c8ccd4", "labs"],
@@ -1969,10 +2125,8 @@ func _build_speed_force() -> void:
 	glow.omni_range = 12.0
 	glow.position = Vector3(0, 2.0, -10)
 	add_child(glow)
-	_label("THE SPEED FORCE (as Nora Allen)", Vector3(0, 3.0, -10), 0.6, Color("#ffe8a0"))
 	# The way home: a column of light.
 	add_box(Vector3(0, 40, 60), Vector3(3, 80, 3), _plain(Color("#ffffff"), 0.2, 4.0), false)
-	_label("THE WAY HOME", Vector3(0, 6, 60), 2.0, Color("#ffffff"))
 	doors.append({"name": "Way home", "pos": Vector3(0, 0.5, 60), "interior": "exit_speedforce"})
 	doors.append({"name": "Talk to the Speed Force", "pos": Vector3(0, 0.5, -6), "interior": "speedforce_talk"})
 
@@ -2013,14 +2167,6 @@ func _memory(node: Node3D, title: String, col: Color, shape: String) -> void:
 		mi.material_override = part[2]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(mi)
-	var l := Label3D.new()
-	l.text = title
-	l.font_size = 96
-	l.pixel_size = 0.03
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.modulate = Color("#e8f0ff")
-	l.position = Vector3(0, 10.5, 0)
-	node.add_child(l)
 
 
 func _bm(size: Vector3) -> BoxMesh:

@@ -116,7 +116,7 @@ func cleanup() -> void:
 func _start_incursion(near: Vector3) -> bool:
 	center = world.city.random_road_point(near, 80.0, 160.0)
 	var color := Color("#ff4a6a")
-	breach = BreachPortal.new().setup(world, "", color, "HOSTILE BREACH")
+	breach = BreachPortal.new().setup(world, "", color)
 	breach.walkable = false
 	breach.lifetime = 9999.0
 	add_child(breach)
@@ -374,16 +374,6 @@ func _start_runaway(near: Vector3) -> bool:
 	runaway_car.max_hp = 400.0
 	runaway_car.hp = runaway_car.max_hp
 	runaway_car.set_meta("runaway", true)
-	var l := Label3D.new()
-	l.text = "NO BRAKES!"
-	l.font_size = 64
-	l.pixel_size = 0.02
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.modulate = Color("#ffd23a")
-	l.outline_size = 10
-	l.position.y = 3.0
-	l.no_depth_test = true
-	runaway_car.add_child(l)
 	center = start
 	total = 1
 	return true

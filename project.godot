@@ -32,6 +32,8 @@ common/physics_ticks_per_second=60
 
 [rendering]
 
+limits/opengl/max_renderable_lights=64
+limits/opengl/max_lights_per_object=16
 renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="mobile"
 rendering_device/fallback_to_opengl3=true

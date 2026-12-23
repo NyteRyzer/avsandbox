@@ -255,7 +255,8 @@ func _apply() -> void:
 	sky_mat.sky_top_color = top
 	sky_mat.sky_horizon_color = horizon
 	sky_mat.ground_horizon_color = horizon
-	sky_mat.ground_bottom_color = top.darkened(0.5)
+	# Below the horizon it is all haze, or a dark band shows past the sea.
+	sky_mat.ground_bottom_color = horizon if city and city.kind == "metro" else top.darkened(0.5)
 	env.ambient_light_color = horizon.lerp(Color(0.5, 0.53, 0.6), 0.5)
 	env.ambient_light_energy = lerpf(0.3, 0.75, day) + (2.0 if _flash_t > 0.0 else 0.0)
 	env.fog_light_color = horizon

@@ -37,15 +37,6 @@ func _ready() -> void:
 	_glow_mat.emission = Color("#6ad0ff")
 	_glow_mat.emission_energy_multiplier = 2.0
 	_build_hull()
-	var name_label := Label3D.new()
-	name_label.text = "WAVERIDER"
-	name_label.font_size = 160
-	name_label.pixel_size = 0.02
-	name_label.modulate = Color("#e8f4ff")
-	name_label.outline_size = 16
-	name_label.position = Vector3(5.75, 1.9, -2)
-	name_label.rotation.y = PI * 0.5
-	_visual.add_child(name_label)
 	# Boarding ramp light at the stern
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color("#9fd8ff")

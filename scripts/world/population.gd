@@ -56,10 +56,10 @@ func _process(delta: float) -> void:
 	if total >= MAX_ACTORS:
 		return
 	var night: bool = world.day_night.is_night()
-	var in_city: bool = not world.city.is_water(p) and p.y < 60.0
+	var in_city: bool = world.city.in_town(p) and p.y < 60.0
 	var civ_target := (14 if night else 24) if in_city else 0
-	var police_target := 3 + int(Game.heat * 2.0)
-	var thug_target := 8 if night else 4
+	var police_target := 3 + int(Game.heat * 2.0) if in_city else 0
+	var thug_target := (8 if night else 4) if in_city else 0
 	if counts["civilian"] < civ_target:
 		spawn_civilian(world.city.random_road_point(p, 50.0, RADIUS - 20.0, rng, true))
 	if counts["police"] < police_target:
@@ -83,7 +83,7 @@ func _traffic(p: Vector3) -> void:
 		elif d < RADIUS:
 			count += 1
 	var target := 0
-	if not world.city.is_water(p) and p.y < 80.0:
+	if world.city.in_town(p) and p.y < 80.0:
 		target = 7 if world.day_night.is_night() else 12
 	if count < target:
 		spawn_traffic(world.city.random_road_point(p, 60.0, RADIUS - 10.0, rng, false))
