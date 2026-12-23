@@ -7,6 +7,8 @@ signal score_changed(value: int)
 signal notify(text: String, color: Color)
 
 const ROSTER_PATH := "res://data/roster.json"
+## The original cast: rigged bodies and their own costumes (see RigBody).
+const ORIGINALS_PATH := "res://data/originals.json"
 const SETTINGS_PATH := "user://settings.cfg"
 
 const LAYER_WORLD := 1
@@ -88,13 +90,18 @@ func load_roster() -> void:
 	roster.clear()
 	by_id.clear()
 	roster_errors.clear()
-	var file := FileAccess.open(ROSTER_PATH, FileAccess.READ)
+	_load_characters(ROSTER_PATH)
+	_load_characters(ORIGINALS_PATH)
+
+
+func _load_characters(path: String) -> void:
+	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
-		roster_errors.append("cannot open " + ROSTER_PATH)
+		roster_errors.append("cannot open " + path)
 		return
 	var data = JSON.parse_string(file.get_as_text())
 	if typeof(data) != TYPE_DICTIONARY or not data.has("characters"):
-		roster_errors.append("roster.json is not a valid roster")
+		roster_errors.append(path + " is not a valid roster")
 		return
 	for c in data["characters"]:
 		var problems := validate_character(c)

@@ -11,10 +11,12 @@ func _ready() -> void:
 	w.street_crime.enabled = false
 	w.day_night.frozen = true
 	w.day_night.hour = 14.0
-	w.spawn_player("flash", Vector3(560, 0.5, -440))
+	w.spawn_player("quillon", Vector3(560, 0.5, -440))
 	w.player.visible = false
 	for i in 14:
 		w.population.spawn_civilian(Vector3(552 + (i % 5) * 3.2, 0.5, -450 - (i / 5) * 4.0))
+	if OS.get_cmdline_user_args().has("bare"):
+		w.city.facades.free()
 	for i in 100:
 		await get_tree().physics_frame
 	var cam := Camera3D.new()
@@ -26,7 +28,9 @@ func _ready() -> void:
 	for c in w.get_children():
 		if c is CanvasLayer:
 			c.visible = false
-	await get_tree().process_frame
+	for i in 5:
+		await get_tree().process_frame
+	print("draw calls %d, primitives %d" % [Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(OS.get_cmdline_user_args()[0])
 	get_tree().quit()

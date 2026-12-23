@@ -1,0 +1,440 @@
+{
+ "version": 1,
+ "characters": [
+  {
+   "id": "cinderhook",
+   "name": "Tomas Adeyemi",
+   "alias": "Cinderhook",
+   "side": "hero",
+   "show": "Originals",
+   "home": "any",
+   "bio": "A foundry diver who came out of a furnace collapse with embers that never went out. He hauls people from burning buildings, and the fire follows him out.",
+   "health": 130,
+   "speed": 1.0,
+   "power": 1.2,
+   "movement": "superjump",
+   "strength": false,
+   "primary": {
+    "kind": "melee",
+    "name": "Slag Knuckles",
+    "damage": 20
+   },
+   "secondary": {
+    "kind": "throw",
+    "name": "Ember Hook",
+    "damage": 26
+   },
+   "special": {
+    "kind": "ground_slam",
+    "name": "Furnace Drop"
+   },
+   "look": {
+    "rig": "male",
+    "build": "male",
+    "skin": "#8a5a3c",
+    "hair": "#1a1210",
+    "hair_style": "buzz",
+    "suit": "#5a2a22",
+    "accent": "#e8913a",
+    "pants": "#2b2320",
+    "boots": "#3a201a",
+    "gloves": "#2b2320",
+    "belt": "#ffb45a",
+    "extras": [],
+    "outfit": {
+     "top": "#5a2a22",
+     "accent": "#e8913a",
+     "pants": "#2b2320",
+     "boots": "#3a201a",
+     "gloves": "#2b2320",
+     "belt": "#ffb45a",
+     "pattern": 4,
+     "emblem": 1,
+     "glove": 0.4,
+     "boot_h": 0.42,
+     "glow": 0.8
+    }
+   }
+  },
+  {
+   "id": "tidewright",
+   "name": "Ines Marrow",
+   "alias": "Tidewright",
+   "side": "hero",
+   "show": "Originals",
+   "home": "any",
+   "bio": "A harbour engineer who hears the tide as arithmetic. She can solve for any wave, and lately the sea has begun to ask her questions back.",
+   "health": 110,
+   "speed": 1.05,
+   "power": 1.0,
+   "movement": "hover",
+   "strength": false,
+   "primary": {
+    "kind": "bolt",
+    "name": "Pressure Shot",
+    "damage": 16
+   },
+   "secondary": {
+    "kind": "beam",
+    "name": "Undertow",
+    "damage": 12
+   },
+   "special": {
+    "kind": "whirlwind",
+    "name": "Slack Water"
+   },
+   "look": {
+    "rig": "female",
+    "build": "female",
+    "skin": "#e0ac86",
+    "hair": "#123a44",
+    "hair_style": "long",
+    "suit": "#0f5a66",
+    "accent": "#b9e6dc",
+    "pants": "#0c3f4a",
+    "boots": "#0a2f38",
+    "gloves": "#0a2f38",
+    "belt": "#b9e6dc",
+    "extras": [],
+    "outfit": {
+     "top": "#0f5a66",
+     "accent": "#b9e6dc",
+     "pants": "#0c3f4a",
+     "boots": "#0a2f38",
+     "gloves": "#0a2f38",
+     "belt": "#b9e6dc",
+     "pattern": 1,
+     "emblem": 3,
+     "glove": 0.45,
+     "boot_h": 0.46
+    }
+   }
+  },
+  {
+   "id": "quillon",
+   "name": "Bertrand Osei-Lang",
+   "alias": "Quillon",
+   "side": "hero",
+   "show": "Originals",
+   "home": "any",
+   "bio": "Fencing master, retired. He swore off duels until the city's worst people started settling theirs in the street.",
+   "health": 120,
+   "speed": 1.05,
+   "power": 1.05,
+   "movement": "grapple",
+   "strength": false,
+   "primary": {
+    "kind": "melee",
+    "name": "Riposte",
+    "style": "blade",
+    "damage": 22
+   },
+   "secondary": {
+    "kind": "dash",
+    "name": "Balestra"
+   },
+   "special": {
+    "kind": "shield_wall",
+    "name": "En Garde"
+   },
+   "look": {
+    "rig": "male",
+    "build": "male",
+    "skin": "#e6b998",
+    "hair": "#6b4a2a",
+    "hair_style": "short",
+    "suit": "#5c4a78",
+    "accent": "#c9a64a",
+    "pants": "#2a2438",
+    "boots": "#4a3424",
+    "gloves": "#4a3424",
+    "belt": "#c9a64a",
+    "extras": [],
+    "outfit": {
+     "top": "#5c4a78",
+     "accent": "#c9a64a",
+     "pants": "#2a2438",
+     "boots": "#4a3424",
+     "gloves": "#4a3424",
+     "belt": "#c9a64a",
+     "pattern": 3,
+     "emblem": 2,
+     "glove": 0.3,
+     "boot_h": 0.42
+    },
+    "facial": "beard"
+   }
+  },
+  {
+   "id": "nettlewing",
+   "name": "Priya Castellan",
+   "alias": "Nettlewing",
+   "side": "hero",
+   "show": "Originals",
+   "home": "any",
+   "bio": "A botanist grafted with a pollen that carries static. Small, quick, and very hard to swat.",
+   "health": 95,
+   "speed": 1.15,
+   "power": 0.95,
+   "movement": "flight",
+   "strength": false,
+   "primary": {
+    "kind": "bolt",
+    "name": "Sting",
+    "damage": 13
+   },
+   "secondary": {
+    "kind": "chain_lightning",
+    "name": "Pollen Arc"
+   },
+   "special": {
+    "kind": "hazard_field",
+    "name": "Nettle Bed"
+   },
+   "look": {
+    "rig": "female",
+    "build": "female",
+    "skin": "#a8714e",
+    "hair": "#1a1210",
+    "hair_style": "buns",
+    "suit": "#3f5a2c",
+    "accent": "#d8d06a",
+    "pants": "#26301e",
+    "boots": "#26301e",
+    "gloves": "#26301e",
+    "belt": "#f2ead0",
+    "extras": [],
+    "outfit": {
+     "top": "#3f5a2c",
+     "accent": "#d8d06a",
+     "pants": "#26301e",
+     "boots": "#26301e",
+     "gloves": "#26301e",
+     "belt": "#f2ead0",
+     "pattern": 4,
+     "emblem": 4,
+     "glove": 0.5,
+     "boot_h": 0.5,
+     "mask": 1.0
+    }
+   }
+  },
+  {
+   "id": "halfstep",
+   "name": "Jonah Pell",
+   "alias": "Halfstep",
+   "side": "hero",
+   "show": "Originals",
+   "home": "any",
+   "bio": "He lives half a second ahead of everyone else. It makes him a brilliant rescuer and a terrible conversationalist.",
+   "health": 100,
+   "speed": 1.3,
+   "power": 0.95,
+   "movement": "speed",
+   "strength": false,
+   "primary": {
+    "kind": "melee",
+    "name": "Early Punch",
+    "damage": 12
+   },
+   "secondary": {
+    "kind": "dash",
+    "name": "Skip Ahead"
+   },
+   "special": {
+    "kind": "time_slow",
+    "name": "Held Breath"
+   },
+   "look": {
+    "rig": "male",
+    "build": "male",
+    "skin": "#d8a27c",
+    "hair": "#c8c4bc",
+    "hair_style": "short",
+    "suit": "#e4e0d4",
+    "accent": "#3f8f7a",
+    "pants": "#4a5058",
+    "boots": "#3f8f7a",
+    "gloves": "#4a5058",
+    "belt": "#3f8f7a",
+    "extras": [],
+    "outfit": {
+     "top": "#e4e0d4",
+     "accent": "#3f8f7a",
+     "pants": "#4a5058",
+     "boots": "#3f8f7a",
+     "gloves": "#4a5058",
+     "belt": "#3f8f7a",
+     "pattern": 1,
+     "emblem": 2,
+     "glove": 0.25,
+     "boot_h": 0.36
+    }
+   }
+  },
+  {
+   "id": "brassknell",
+   "name": "Odile Verhoeven",
+   "alias": "Brassknell",
+   "side": "villain",
+   "show": "Originals",
+   "home": "any",
+   "bio": "She rings the old cathedral bell once for every building she means to take. The city has learned to count.",
+   "health": 170,
+   "speed": 0.9,
+   "power": 1.4,
+   "movement": "superjump",
+   "strength": true,
+   "primary": {
+    "kind": "sonic",
+    "name": "Toll",
+    "damage": 15
+   },
+   "secondary": {
+    "kind": "ground_spikes",
+    "name": "Undercroft"
+   },
+   "special": {
+    "kind": "sonic_scream",
+    "name": "Last Bell"
+   },
+   "look": {
+    "rig": "female",
+    "build": "female",
+    "skin": "#f0c8a8",
+    "hair": "#8a3a22",
+    "hair_style": "long",
+    "suit": "#6a4a22",
+    "accent": "#d8b25a",
+    "pants": "#2a2220",
+    "boots": "#6a4a22",
+    "gloves": "#d8b25a",
+    "belt": "#d8b25a",
+    "extras": [],
+    "outfit": {
+     "top": "#6a4a22",
+     "accent": "#d8b25a",
+     "pants": "#2a2220",
+     "boots": "#6a4a22",
+     "gloves": "#d8b25a",
+     "belt": "#d8b25a",
+     "pattern": 2,
+     "emblem": 2,
+     "glove": 0.5,
+     "boot_h": 0.52,
+     "glow": 0.4
+    }
+   }
+  },
+  {
+   "id": "murkwater",
+   "name": "Desmond Fry",
+   "alias": "Murkwater",
+   "side": "villain",
+   "show": "Originals",
+   "home": "any",
+   "bio": "A smuggler the river gave back. What came up wears his coat and keeps his debts.",
+   "health": 140,
+   "speed": 0.95,
+   "power": 1.2,
+   "movement": "hover",
+   "strength": false,
+   "primary": {
+    "kind": "bolt",
+    "name": "Silt Spit",
+    "damage": 17
+   },
+   "secondary": {
+    "kind": "grab",
+    "name": "Drag Under"
+   },
+   "special": {
+    "kind": "hazard_field",
+    "name": "Bog"
+   },
+   "look": {
+    "rig": "male",
+    "build": "male",
+    "skin": "#8fa08a",
+    "hair": "#20302a",
+    "hair_style": "long",
+    "suit": "#26382e",
+    "accent": "#6f8f5a",
+    "pants": "#1a2420",
+    "boots": "#141a18",
+    "gloves": "#141a18",
+    "belt": "#6f8f5a",
+    "extras": [],
+    "outfit": {
+     "top": "#26382e",
+     "accent": "#6f8f5a",
+     "pants": "#1a2420",
+     "boots": "#141a18",
+     "gloves": "#141a18",
+     "belt": "#6f8f5a",
+     "pattern": 5,
+     "emblem": 3,
+     "glove": 0.35,
+     "boot_h": 0.44
+    },
+    "facial": "beard"
+   }
+  },
+  {
+   "id": "vesperine",
+   "name": "Calla Roux",
+   "alias": "Vesperine",
+   "side": "villain",
+   "show": "Originals",
+   "home": "any",
+   "bio": "She sells other people's dreams by the minute. Business is best at dusk.",
+   "health": 115,
+   "speed": 1.1,
+   "power": 1.1,
+   "movement": "flight",
+   "strength": false,
+   "primary": {
+    "kind": "psychic",
+    "name": "Lull",
+    "damage": 14
+   },
+   "secondary": {
+    "kind": "beam",
+    "name": "Dusk Ray",
+    "damage": 13
+   },
+   "special": {
+    "kind": "sleep",
+    "name": "Closing Time"
+   },
+   "look": {
+    "rig": "female",
+    "build": "female",
+    "skin": "#6a4430",
+    "hair": "#d8c4e8",
+    "hair_style": "buns",
+    "suit": "#3a2248",
+    "accent": "#e07a8a",
+    "pants": "#22162c",
+    "boots": "#3a2248",
+    "gloves": "#22162c",
+    "belt": "#e07a8a",
+    "extras": [],
+    "outfit": {
+     "top": "#3a2248",
+     "accent": "#e07a8a",
+     "pants": "#22162c",
+     "boots": "#3a2248",
+     "gloves": "#22162c",
+     "belt": "#e07a8a",
+     "pattern": 2,
+     "emblem": 1,
+     "glove": 0.55,
+     "boot_h": 0.5,
+     "mask": 1.0,
+     "glow": 0.7
+    }
+   }
+  }
+ ]
+}

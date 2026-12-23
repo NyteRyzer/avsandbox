@@ -27,7 +27,7 @@ func _ready() -> void:
 			get_tree().quit(1 if _failed > 0 else 0)
 			return
 	for test in ["test_roster_is_valid", "test_roster_has_both_sides", "test_ability_defaults_cover_roster",
-			"test_factions", "test_city_is_deterministic", "test_rig_body"]:
+			"test_factions", "test_city_is_deterministic", "test_rig_body", "test_facades"]:
 		_current = test
 		call(test)
 	_current = "test_world_smoke"
@@ -96,6 +96,7 @@ func check(condition: bool, message: String) -> void:
 
 func test_roster_is_valid() -> void:
 	check(Game.roster_errors.is_empty(), "roster errors: " + "; ".join(Game.roster_errors))
+	check(Game.roster.filter(func(c): return c["show"] == "Originals").size() == 8, "the original cast of eight loads")
 	check(Game.roster.size() >= 50, "expected at least 50 characters, got %d" % Game.roster.size())
 
 
@@ -2184,3 +2185,30 @@ func test_rig_body() -> void:
 		m.animate(0.016, 0.0, true, false, 0.0, false)
 		check(m.rig.player.current_animation == "Punch_Cross", sex + " rig throws a cross on combo step 1")
 		m.free()
+
+
+## Kit walls: they cover all four faces, leave doors clear, load their meshes.
+func test_facades() -> void:
+	var rect := Rect2(0, 0, 20, 12)
+	var sets := Facades.layout(rect, 30.0, [])
+	var outside := true
+	var faces := {}
+	var count := 0
+	for name in sets:
+		check(Facades.piece(name).get_surface_count() > 0, "kit piece %s loads" % name)
+		for xf in sets[name]:
+			count += 1
+			var n: Vector3 = xf.basis.z.round()
+			faces[n] = true
+			outside = outside and not rect.has_point(Vector2(xf.origin.x, xf.origin.z))
+	check(faces.size() == 4, "all four faces are covered")
+	check(outside, "every panel stands outside the wall")
+	var with_door := 0
+	var s2 := Facades.layout(rect, 30.0, [Vector3(10, 0.5, 12.5)])
+	for name in s2:
+		for xf in s2[name]:
+			with_door += 1
+			if xf.origin.y < 5.0:
+				check(Vector2(xf.origin.x - 10.0, xf.origin.z - 12.5).length() >= Facades.DOOR_GAP, "panels leave the door clear")
+	check(with_door < count, "a door opens a gap")
+	check(Facades.layout(rect, 3.0, []).is_empty(), "sheds are left alone")

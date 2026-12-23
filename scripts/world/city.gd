@@ -69,6 +69,8 @@ const STYLES := [
 
 var spec: Dictionary = {}
 var kind := "metro"
+var night := 0.0                 # 0 day .. 1 deep night, set by set_night
+var facades: Facades             # kit walls on the buildings near the player
 var city_seed := 1987
 var rng := RandomNumberGenerator.new()
 var buildings: Array = []        # {rect: Rect2 (x/z footprint), h: float}
@@ -126,6 +128,11 @@ func generate(p_seed := 1987, p_spec: Dictionary = {}) -> void:
 			_build_bay_landmarks()
 	Interiors.build_all(self)
 	_flush_instances()
+	if kind == "metro" and not bool(spec.get("ruined", false)):
+		facades = Facades.new()
+		facades.name = "Facades"
+		facades.city = self
+		add_child(facades)
 
 
 func _tint(c: Color) -> Color:
@@ -275,6 +282,7 @@ func buildings_near(p: Vector3, radius: float) -> Array:
 
 ## 0 = full daylight, 1 = deep night. Lights windows and streetlamps.
 func set_night(f: float) -> void:
+	night = f
 	var lit := float(spec.get("lit", 1.0))
 	for m in lit_mats:
 		m.set_shader_parameter("night", f * lit * float(m.get_meta("lights", 1.0)))
