@@ -587,3 +587,9 @@ every push before exporting the builds.
 Crisis City is a non-commercial fan project. It is not affiliated with, endorsed by or
 sponsored by DC, Warner Bros. Discovery or The CW. All characters, names and related marks
 belong to their respective owners.
+
+## Third-party assets
+
+Character bodies, hair and animations in `models/quaternius/` are by
+[Quaternius](https://quaternius.com), released under CC0 1.0 (licence files are
+in that folder).

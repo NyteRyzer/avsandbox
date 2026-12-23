@@ -137,6 +137,7 @@ func spawn_kryptonians(count: int) -> void:
 	var houses := [["#c8102e", "#f2c21b"], ["#1d3fa8", "#bfe8ff"], ["#5a5a6a", "#e8e8e8"], ["#2a7a4a", "#e8e0a0"]]
 	for k in count:
 		var d := civilian_def()
+		d["look"].erase("rig")    # robes and capes need the built-in body
 		var h: Array = houses[rng.randi() % houses.size()]
 		d["alias"] = "Kryptonian"
 		d["name"] = "Citizen of Argo"
@@ -231,6 +232,21 @@ const SHOES := ["#f2f2ee", "#1a1a1a", "#5a3a22", "#2a2a3a", "#8a8a8a", "#b02a2a"
 const JEANS := ["#2a3a5a", "#1e2a44", "#3a4a6a", "#22222a", "#5a5a5e", "#6a5a44", "#2e3a2e"]
 
 
+## Puts a passer-by on the rigged body, in the clothes their look describes.
+func _dress_rig(look: Dictionary, female: bool) -> void:
+	var extras: Array = look["extras"]
+	var layered: bool = extras.has("jacket") or extras.has("coat") or extras.has("coat_short")
+	look["rig"] = "female" if female else "male"
+	look["outfit"] = {
+		"top": look["coat_color"] if layered else look["suit"],
+		"accent": look.get("collar", look["suit"]) if layered else Color(str(look["suit"])).darkened(0.25).to_html(false),
+		"pants": look["pants"], "boots": look["boots"], "belt": look["belt"] if not look["no_belt"] else look["pants"],
+		"sleeve": 1.0 if layered or float(look.get("sleeve", 1.0)) == 2.0 else maxf(0.35, float(look.get("sleeve", 1.0))),
+		"loose": 0.014 if layered else 0.009, "boot_h": 0.12,
+		"pattern": 5 if layered else [0, 0, 4][rng.randi() % 3],
+	}
+
+
 ## A passer-by: real clothes (T-shirts, hoodies, business suits, dresses,
 ## jackets), bare hands, shoes, all sorts of hair and builds.
 func civilian_def() -> Dictionary:
@@ -303,6 +319,7 @@ func civilian_def() -> Dictionary:
 	if not office and rng.randf() < 0.6:
 		look["sole"] = "#f2f2ee" if rng.randf() < 0.7 else "#1a1a1a"
 	look["anim"] = _civ_anim()
+	_dress_rig(look, female)
 	var name: String = FIRST_NAMES[rng.randi() % FIRST_NAMES.size()]
 	return {
 		"id": "civilian", "name": name, "alias": name, "side": "", "home": "any",

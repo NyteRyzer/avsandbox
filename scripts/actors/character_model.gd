@@ -272,15 +272,20 @@ func build(look_def: Dictionary, char_id := "") -> void:
 		spine.rotation.x = -0.45
 		head.rotation.x = 0.4
 
-	_build_pelvis()
-	_build_torso()
-	_build_head()
-	for side in [-1.0, 1.0]:
-		_build_arm(side)
-		_build_leg(side)
-	_build_costume_extras()
-	_build_gear()
-	_commit()
+	rig = null
+	if look.has("rig"):
+		# A rigged body: the pivots above stay, unseen, for hands and hit points.
+		_attach_rig()
+	else:
+		_build_pelvis()
+		_build_torso()
+		_build_head()
+		for side in [-1.0, 1.0]:
+			_build_arm(side)
+			_build_leg(side)
+		_build_costume_extras()
+		_build_gear()
+		_commit()
 
 	if char_id != "":
 		_attach_custom(char_id)
@@ -310,6 +315,23 @@ const ANIM_NAMES := {
 var custom: Node3D = null
 var _custom_anim: AnimationPlayer = null
 var _custom_state := ""
+
+
+var rig: RigBody = null
+var _fresh := false
+var _roll_t := 0.0
+
+
+## The Quaternius body for looks with "rig" ("male" or "female").
+func _attach_rig() -> void:
+	rig = RigBody.new()
+	var holder := Node3D.new()
+	holder.rotation.y = PI    # the body faces +Z, characters walk to -Z
+	add_child(holder)
+	holder.add_child(rig)
+	rig.build(look)
+	for n in rig.find_children("*", "MeshInstance3D", true, false):
+		meshes.append(n)
 
 
 static func custom_path(id: String) -> String:
@@ -1513,6 +1535,7 @@ func play(action: String, duration := 0.3, step := 0) -> void:
 	_action_t = 0.0
 	_action_len = maxf(0.05, duration)
 	_action_step = step
+	_fresh = true
 
 
 func punch() -> void:
@@ -1557,6 +1580,12 @@ func animate(delta: float, hspeed: float, grounded: bool, flying: bool, vspeed: 
 		p["spine_x"] = p.get("spine_x", 0.0) + _recoil * 0.45
 		p["head_x"] = p.get("head_x", 0.0) + _recoil * 0.3
 	_apply_pose(p, delta, dead)
+	if rig:
+		_roll_t = maxf(0.0, _roll_t - delta)
+		rig.animate(delta, {"speed": hspeed, "grounded": grounded, "flying": flying or gliding, "dead": dead,
+			"action": _action, "step": _action_step, "length": _action_len, "fresh": _fresh,
+			"hit": _recoil > 0.5, "rolling": _roll_t > 0.0})
+		_fresh = false
 	if custom:
 		_animate_custom(hspeed, grounded, flying, dead)
 

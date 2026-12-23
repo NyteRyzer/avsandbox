@@ -27,7 +27,7 @@ func _ready() -> void:
 			get_tree().quit(1 if _failed > 0 else 0)
 			return
 	for test in ["test_roster_is_valid", "test_roster_has_both_sides", "test_ability_defaults_cover_roster",
-			"test_factions", "test_city_is_deterministic"]:
+			"test_factions", "test_city_is_deterministic", "test_rig_body"]:
 		_current = test
 		call(test)
 	_current = "test_world_smoke"
@@ -2165,3 +2165,22 @@ func test_polish_round() -> void:
 			break
 	check(not world.boss_rush.active and Game.stat("boss_rushes") >= 1, "beat them all to clear the Boss Rush (%d hits)" % beaten)
 	world.clear_npcs()
+
+
+## The rigged pedestrian body: right clip for each state, and a real mesh.
+func test_rig_body() -> void:
+	for sex in ["male", "female"]:
+		var m := CharacterModel.new()
+		add_child(m)
+		m.build({"rig": sex, "hair_style": "long", "outfit": {"top": "#446688"}})
+		check(m.rig != null and m.meshes.size() >= 3, sex + " rig has body, eyes and hair meshes")
+		var expect := {"Idle": [0.0, true, false], "Walk": [1.5, true, false], "Jog_Fwd": [4.0, true, false],
+			"Sprint": [9.0, true, false], "Jump": [2.0, false, false], "Death01": [0.0, true, true]}
+		for clip in expect:
+			var e: Array = expect[clip]
+			m.animate(0.016, e[0], e[1], false, 0.0, e[2])
+			check(m.rig.player.current_animation == clip, "%s rig plays %s" % [sex, clip])
+		m.play("punch", 0.25, 1)
+		m.animate(0.016, 0.0, true, false, 0.0, false)
+		check(m.rig.player.current_animation == "Punch_Cross", sex + " rig throws a cross on combo step 1")
+		m.free()
