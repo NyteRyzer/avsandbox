@@ -36,7 +36,8 @@ export function applyDamage(target: Actor, amount: number, source: Actor | null,
   }
   res.dealt = dmg;
   target.ctrl.vel = { x: target.ctrl.vel.x + k.x, y: target.ctrl.vel.y + k.y, z: target.ctrl.vel.z + k.z };
-  target.hp = Math.max(0, target.hp - dmg);
+  // An 'unkillable' actor (a boss scripted to escape) bottoms out at 1 hp.
+  target.hp = Math.max(target.flags.has('unkillable') ? Math.min(1, target.hp) : 0, target.hp - dmg);
   combatEvents.emit('damaged', { actor: target, source, amount: dmg, blocked: res.blocked });
   if (target.hp <= 0) {
     target.dead = true;

@@ -51,6 +51,7 @@ export class BossFight {
     this.boss = boss;
     this.phase = 1;
     this.escape = !!opts.escape;
+    if (this.escape) boss.flags.add('unkillable');
     this.outro = opts.outroLines ?? [];
     this.clashDone = this.comboDone = this.escaping = false;
     this.escapeWait = 0;

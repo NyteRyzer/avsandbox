@@ -12,8 +12,13 @@ export class Notifier {
 
   constructor(private readonly save: Save) {}
 
+  /** Everything pushed, newest last (the last 40; bots read it). */
+  readonly log: string[] = [];
+
   push(text: string, color = '#ffffff'): void {
     this.queue.push({ text, color });
+    this.log.push(text);
+    if (this.log.length > 40) this.log.shift();
   }
 
   /** Queues a tip the first time `id` is seen (ever, for this save). Returns whether it was new. */

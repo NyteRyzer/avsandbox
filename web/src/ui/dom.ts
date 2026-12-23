@@ -56,7 +56,12 @@ let bannerEl: HTMLElement | null = null;
 let bannerTimer = 0;
 
 /** A big centred line that fades after `seconds`. */
+/** Banners shown so far, newest last (the last 20; bots read it). */
+export const bannerLog: string[] = [];
+
 export function showBanner(text: string, color = '#ffffff', seconds = 2.2): void {
+  bannerLog.push(text);
+  if (bannerLog.length > 20) bannerLog.shift();
   bannerEl ??= el('div', 'cc-banner', hudRoot());
   bannerEl.textContent = text;
   bannerEl.style.color = color;

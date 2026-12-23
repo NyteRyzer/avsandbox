@@ -7,6 +7,7 @@ import { Input, type Action } from './core/input';
 import { Save, type SaveData } from './core/save';
 import { Bus } from './core/events';
 import { getCharacter, type CharacterDef } from './core/roster';
+import { shadowDemonDef } from './core/npcs';
 import { generateStarCity, landmark, type CityLayout, type V3 } from './world/layout';
 import { CollisionWorld, boxesFromLayout } from './world/collision';
 import { buildCity, type CityView } from './world/cityView';
@@ -36,7 +37,7 @@ import { Minimap } from './ui/minimap';
 import { CutsceneView } from './ui/cutsceneView';
 import { Crowd } from './world/crowd';
 import { PauseMenu } from './ui/pause';
-import { hudRoot } from './ui/dom';
+import { hudRoot, bannerLog } from './ui/dom';
 
 export type GameEvents = {
   controller: { actor: Actor; event: ControllerEvent };
@@ -59,8 +60,9 @@ function poseFor(kind: string, style?: string): [PoseName, number] {
 export interface TestHooks {
   ready: boolean;
   state(): { pos: V3; hp: number; step?: string; mission?: string; stepIndex?: number; cinematic?: boolean; tracker?: string; note?: string; dead?: boolean;
-    qte?: { active: boolean; kind: string; want: string; step: number; fill: number; title: string };
-    boss?: { id: string; hp: number; maxHp: number; phase: number } | null };
+    qte?: { active: boolean; kind: string; want: string; step: number; fill: number; title: string; actions: string[] };
+    boss?: { id: string; name: string; hp: number; maxHp: number; phase: number } | null;
+    target?: V3 | null; notifications?: string[]; banners?: string[] };
   /** Holds `action` for `ms` of real (unscaled) time. */
   press(action: Action, ms: number): void;
   hold(action: Action, down: boolean): void;
@@ -78,6 +80,7 @@ export interface TestHooks {
   god(on: boolean): void;
   /** Skips the running cutscene (past its grace period). */
   skip(): boolean;
+  skipCutscene(): boolean;
   /** Jumps the story to a mission and step (bots). */
   story(mission: number, step: number): void;
 }
@@ -420,6 +423,7 @@ export class Game implements StoryHost {
       this.snapCamera = false;
     }
     const camPos = this.camera.entity.getPosition();
+    for (const view of this.views.values()) view.shadowLod(camPos);
     this.atmosphere.update(dt, camPos);
     this.fx.syncProjectiles(this.projectiles.live);
     this.fx.update(animDt);
@@ -478,8 +482,9 @@ export class Game implements StoryHost {
           mission: MISSIONS[this.runner.chapter]?.id ?? 'done', step: this.runner.currentStep()?.do ?? '',
           stepIndex: this.runner.stepIndex, cinematic: this.director.active, tracker: this.runner.tracker(),
           note: this.notifier.current?.text ?? '', dead: this.player.dead,
-          qte: { active: q.active, kind: q.kind, want: q.active ? q.want : '', step: q.step, fill: q.fill, title: q.title },
-          boss: b ? { id: b.id, hp: b.hp, maxHp: b.maxHp, phase: this.bossFight.phase } : null,
+          qte: { active: q.active, kind: q.kind, want: q.active ? q.want : '', step: q.step, fill: q.fill, title: q.title, actions: [...q.actions] },
+          boss: b ? { id: b.id, name: b.name, hp: b.hp, maxHp: b.maxHp, phase: this.bossFight.phase } : null,
+          target: this.runner.targetPos(), notifications: [...this.notifier.log], banners: [...bannerLog],
         };
       },
       press: (action, ms) => {
@@ -493,11 +498,12 @@ export class Game implements StoryHost {
       stats: () => this.view.stats(),
       screenshotMode: (on) => document.body.classList.toggle('screenshot', on),
       spawn: (id, x, y, z, side, brain) => {
-        const a = this.spawnActor(getCharacter(id), { x, y, z }, side);
+        const a = this.spawnActor(id === 'shadow_demon' ? shadowDemonDef() : getCharacter(id), { x, y, z }, side);
         if (brain) this.think(a);
         return this.actors.indexOf(a);
       },
       skip: () => this.director.skip(true),
+      skipCutscene: () => this.director.skip(true),
       story: (mission, step) => { this.save.data.story = { mission, step, furthest: mission }; this.save.write(); location.reload(); },
       god: (on) => { if (on) this.player.flags.add('invuln'); else this.player.flags.delete('invuln'); },
       boss: (id, x, y, z, escape) => { this.startBoss(getCharacter(id), { x, y, z }, { escape }); },

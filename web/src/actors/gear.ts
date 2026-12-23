@@ -99,7 +99,7 @@ function shell(app: pc.Application, view: BodyInstance, pred: TriPred, inflateM:
     const e = new pc.Entity(name);
     const smi = new pc.MeshInstance(mesh, material);
     smi.skinInstance = mi.skinInstance;
-    e.addComponent('render', { meshInstances: [smi], castShadows: true });
+    e.addComponent('render', { meshInstances: [smi], castShadows: false });
     mi.renderEntity.addChild(e);
     made = e;
   }
@@ -181,7 +181,7 @@ function meshEntity(app: pc.Application, mb: MeshBuilder, mat: pc.StandardMateri
   mat.update();
   const e = new pc.Entity(name);
   const mi = new pc.MeshInstance(mb.toMesh(app.graphicsDevice), mat);
-  e.addComponent('render', { meshInstances: [mi], castShadows: true });
+  e.addComponent('render', { meshInstances: [mi], castShadows: false });
   return e;
 }
 

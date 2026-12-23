@@ -5,6 +5,7 @@ import { Loop } from '../src/core/loop';
 import { Actor } from '../src/actors/actor';
 import { getCharacter } from '../src/core/roster';
 import { CollisionWorld } from '../src/world/collision';
+import { applyDamage } from '../src/combat/combat';
 
 function setup(opts: { escape?: boolean; cutscene?: boolean } = {}) {
   const w = new CollisionWorld([], { x0: -500, z0: -500, x1: 500, z1: 500 });
@@ -82,6 +83,17 @@ describe('BossFight', () => {
     expect(done).toEqual([['malcolm_merlyn', true]]);
     expect(banners).toContain('MALCOLM MERLYN ESCAPED');
     expect(bf.active()).toBe(false);
+  });
+
+  it('a hit that would kill an escaping boss leaves him to escape, not die', () => {
+    const { boss, player, bf, done, banners } = setup({ escape: true });
+    boss.hp = 20; // 8%: above the escape mark
+    applyDamage(boss, 40, null, { x: 0, y: 0, z: 0 });
+    expect(boss.dead).toBe(false);
+    bf.step(1 / 60, player);
+    bf.step(1 / 60, player);
+    expect(done).toEqual([['malcolm_merlyn', true]]);
+    expect(banners).not.toContain('MALCOLM MERLYN DEFEATED');
   });
 
   it('an escape whose cutscene never ends clears after 6 s', () => {

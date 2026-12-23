@@ -10,6 +10,7 @@ import { paintCostumeMaps } from './costume';
 import { attachGear, trimHair, type GearSet } from './gear';
 import { Animator, type PoseName } from './animator';
 import type { ControllerEvent } from './controller';
+import { castsShadow } from './shadowLod';
 
 let dropIns: Promise<Set<string>> | null = null;
 function dropInList(): Promise<Set<string>> {
@@ -63,6 +64,16 @@ export class ActorView {
     const { clips } = await locomotionClips();
     this.body = body;
     this.animator = new Animator(body, clips, look);
+  }
+
+  private shadows = true;
+
+  /** Body shadows only near the camera (gear never casts). */
+  shadowLod(cam: V3): void {
+    const on = castsShadow(this.actor.pos, cam);
+    if (on === this.shadows || !this.body) return;
+    this.shadows = on;
+    for (const mi of this.body.meshInstances) mi.castShadow = on;
   }
 
   play(pose: PoseName, dur: number): void { this.animator?.play(pose, dur); }
