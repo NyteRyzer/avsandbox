@@ -28,7 +28,7 @@ The owner approved the direction and handed over the remaining decisions.
 - Pedestrians: base bodies with varied skin, hair and plain clothes.
 - An original cast of heroes and villains, with their own names, costumes,
   colours and emblems. Not lookalikes of existing characters.
-- The named roster keeps its existing models; pedestrians, police, gangs and robed enemies wear modelled clothing on the rigged bodies or repainted; it keeps its current look.
+- The named roster keeps its existing models. Pedestrians, police, gangs and robed enemies wear modelled clothing on the rigged bodies.
 
 ## Constraints
 
