@@ -173,6 +173,12 @@ func _fight(a: Actor, delta: float) -> void:
 	var inaccuracy := Vector3(randf_range(-1, 1), randf_range(-0.5, 1), randf_range(-1, 1)) * clampf(dist * 0.025, 0.1, 1.5)
 	a.aim_point = target.chest() + inaccuracy
 
+	if _wind_slot != "":
+		_wind_t -= delta
+		if _wind_t <= 0.0:
+			_strike(a, _wind_slot)
+			_wind_slot = ""
+		return
 	# Pick an attack.
 	if randf() < delta * 0.5:
 		_use_secondary = not _use_secondary
@@ -218,7 +224,23 @@ func _fight(a: Actor, delta: float) -> void:
 		a.in_dodge = true
 
 
+var _wind_t := 0.0
+var _wind_slot := ""
+
+
+## Street enemies show a glint before they strike the player, long enough to
+## dodge or parry.
 func _press(a: Actor, slot: String) -> void:
+	if target and target.is_player and a.def.get("id", "") in ["thug", "police"] and a.def[slot]["kind"] in ["melee", "gun"]:
+		if _wind_slot == "" and a.cooldowns.get(slot, 0.0) <= 0.0:
+			_wind_slot = slot
+			_wind_t = 0.28
+			FX.glint(a.world, a.model.hand_point(1.0), Color("#ffd27a") if a.def[slot]["kind"] == "melee" else Color("#ff6a4a"))
+		return
+	_strike(a, slot)
+
+
+func _strike(a: Actor, slot: String) -> void:
 	if slot == "primary":
 		a.in_primary = true
 	else:

@@ -58,7 +58,7 @@ func _ready() -> void:
 	# Top-left: identity, health, energy.
 	card = PanelContainer.new()
 	card.position = Vector2(20, 20)
-	card.custom_minimum_size = Vector2(360, 0)
+	card.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(card)
 	var card_row := HBoxContainer.new()
@@ -76,12 +76,14 @@ func _ready() -> void:
 	alias_label = UITheme.label("", 13, UITheme.DIM)
 	v.add_child(name_label)
 	v.add_child(alias_label)
+	alias_label.visible = false
 	var hp_row := HBoxContainer.new()
 	hp_bar = _bar(Color("#e04848"))
 	hp_bar.custom_minimum_size = Vector2(200, 14)
 	hp_row.add_child(hp_bar)
 	hp_text = UITheme.label("", 12, Color("#ffd0d0"))
 	hp_row.add_child(hp_text)
+	hp_text.visible = false
 	v.add_child(hp_row)
 	energy_bar = _bar(Color("#48a8e0"))
 	energy_bar.custom_minimum_size = Vector2(200, 8)
@@ -89,7 +91,8 @@ func _ready() -> void:
 	ult_bar = _bar(Color("#ffd23a"))
 	ult_bar.custom_minimum_size = Vector2(200, 6)
 	v.add_child(ult_bar)
-	status_label = UITheme.label("", 15, UITheme.ACCENT)
+	ult_bar.visible = false      # the ring round the portrait shows it
+	status_label = UITheme.label("", 13, UITheme.ACCENT)
 	v.add_child(status_label)
 
 	# Bottom-centre: the ability bar (the old text list stays, hidden, for tools).
@@ -99,8 +102,8 @@ func _ready() -> void:
 	ability_bar.anchor_right = 0.5
 	ability_bar.anchor_top = 1.0
 	ability_bar.anchor_bottom = 1.0
-	ability_bar.offset_top = -132
-	ability_bar.offset_bottom = -54
+	ability_bar.offset_top = -112
+	ability_bar.offset_bottom = -16
 	root.add_child(ability_bar)
 	move_hint = UITheme.label("", 13, Color(1, 1, 1, 0.75))
 	move_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -110,8 +113,8 @@ func _ready() -> void:
 	move_hint.anchor_bottom = 1.0
 	move_hint.offset_left = -500
 	move_hint.offset_right = 500
-	move_hint.offset_top = -154
-	move_hint.offset_bottom = -134
+	move_hint.offset_top = -142
+	move_hint.offset_bottom = -122
 	move_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(move_hint)
 	var ab := PanelContainer.new()
@@ -164,7 +167,6 @@ func _ready() -> void:
 	right.add_child(tracker)
 	var tv := VBoxContainer.new()
 	tracker.add_child(tv)
-	tv.add_child(UITheme.label("OBJECTIVES", 13, Color("#ff9a6a")))
 	mission_label = UITheme.label("", 14, Color("#ffd8c8"))
 	mission_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	mission_label.custom_minimum_size = Vector2(206, 0)
@@ -198,8 +200,8 @@ func _ready() -> void:
 
 	# Left-middle: notification feed.
 	notes = VBoxContainer.new()
-	notes.position = Vector2(20, 150)
-	notes.custom_minimum_size = Vector2(470, 0)
+	notes.position = Vector2(20, 130)
+	notes.custom_minimum_size = Vector2(360, 0)
 	notes.add_theme_constant_override("separation", 4)
 	notes.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(notes)
@@ -346,7 +348,21 @@ func _bar(color: Color) -> ProgressBar:
 	return b
 
 
+var _hint_t := 30.0
+var _score_t := 0.0
+
+
+## Only the most pressing task: its first paragraph.
+static func _first_task(text: String) -> String:
+	for part in text.split("\n\n"):
+		if part.strip_edges() != "":
+			var lines := part.strip_edges().split("\n")
+			return "\n".join(lines.slice(0, 4))
+	return ""
+
+
 func on_player_changed() -> void:
+	_hint_t = 30.0
 	var p: Actor = world.player
 	name_label.text = p.def["alias"]
 	name_label.add_theme_color_override("font_color", UITheme.side_color(p.def["side"]).lightened(0.3))
@@ -361,10 +377,10 @@ func notify(text: String, color := Color.WHITE) -> void:
 	toast.add_theme_stylebox_override("panel", _accent_box(color))
 	var l := UITheme.label(text, 15, color.lerp(Color.WHITE, 0.35))
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(440, 0)
+	l.custom_minimum_size = Vector2(330, 0)
 	toast.add_child(l)
 	notes.add_child(toast)
-	while notes.get_child_count() > 5:
+	while notes.get_child_count() > 3:
 		var old := notes.get_child(0)
 		notes.remove_child(old)
 		old.queue_free()
@@ -443,6 +459,7 @@ func _refresh_heat() -> void:
 
 
 func _refresh_score() -> void:
+	_score_t = 4.0       # shown for a moment when it changes, then out of the way
 	var villain := Game.player_side() == -1
 	score_label.text = "%s: %d\nRank %d · %s" % ["Infamy" if villain else "Reputation", Game.score, Game.rank(), Game.rank_title(Game.player_side())]
 
@@ -462,16 +479,12 @@ func _process(delta: float) -> void:
 		status.append("CIVILIAN")
 	if p.changing:
 		status.append("CHANGING")
-	if p.flying:
-		status.append("FLYING")
 	if Game.slowmo_left > 0.0:
 		status.append("SLOW-MO %.1fs" % Game.slowmo_left)
 	if p.shrunk:
 		status.append("SHRUNK")
 	if p.invis_t > 0.0:
 		status.append("INVISIBLE")
-	if p.invuln_t > 0.0:
-		status.append("INVULNERABLE")
 	if p.rage_t > 0.0:
 		status.append("POWERED UP")
 	if p.frozen_t > 0.0:
@@ -537,15 +550,27 @@ func _process(delta: float) -> void:
 		ability_labels[4].text += "   ·   [T] Civilian clothes"
 	_tint(ability_labels[2], UITheme.ACCENT if p.civilian or p.cooldowns["special"] <= 0.0 and p.energy >= Abilities.special_cost(d["special"]) else UITheme.DIM)
 	_update_ability_bar(p, d)
-	move_hint.text = ability_labels[4].text
+	# The basics, for the first half minute with a character; the full list is
+	# under Settings & Controls.
+	_hint_t = maxf(0.0, _hint_t - delta)
+	_score_t = maxf(0.0, _score_t - delta)
+	move_hint.modulate.a = clampf(_hint_t, 0.0, 1.0)
+	ability_bar.names = clampf(_hint_t, 0.0, 1.0)
+	move_hint.text = "[T]  Suit up" if p.civilian else "%s   ·   [Ctrl] Dodge   ·   [E] Use" % (
+		"[Space Space]  Fly" if p.movement == "flight" else ("[Shift]  Run   ·   [F] Block"))
+	if p.combo_count >= 3:
+		move_hint.modulate.a = 1.0
+		move_hint.text = "%d HITS" % p.combo_count
+	score_label.visible = _score_t > 0.0
+	heat_label.visible = heat_label.text != ""
 
 	district_label.text = world.place_name(p.global_position)
 	hint_label.text = world.interact_prompt()
 	if world.ship.piloted:
-		hint_label.text = "WAVERIDER  %d km/h  ·  alt %d m  ·  [A/D] turn  ·  [Shift] boost  ·  [LMB] cannons  ·  [Q] time jump  ·  [G] bridge  ·  [U] bail out" % [
+		hint_label.text = "WAVERIDER  %d km/h  ·  alt %d m  ·  [LMB] fire  ·  [Q] time jump  ·  [E] bridge  ·  [U] bail out" % [
 			int(world.ship.velocity.length() * 3.6), int(world.ship.global_position.y)]
 	var h: float = world.day_night.hour
-	clock_label.text = "%02d:%02d  ·  %s" % [int(h), int(fmod(h, 1.0) * 60.0), world.day_night.weather.capitalize()]
+	clock_label.text = "%02d:%02d" % [int(h), int(fmod(h, 1.0) * 60.0)]
 
 	var log_text: String = world.missions.tracker()
 	var crisis_text: String = world.crisis.tracker() if world.crisis else ""
@@ -565,9 +590,8 @@ func _process(delta: float) -> void:
 		log_text = world.survival.tracker() + "\n\n" + log_text
 	if world.boss_rush.active:
 		log_text = world.boss_rush.tracker() + "\n\n" + log_text
-	if not world.missions.story_focus():
-		log_text += "\n\nCHALLENGES\n" + world.challenges.tracker()
-	mission_label.text = log_text
+	mission_label.text = _first_task(log_text)
+	tracker_panel.visible = mission_label.text != ""
 	var ev: Dictionary = world.events.active
 	if ev.is_empty():
 		event_label.text = ""
@@ -581,7 +605,7 @@ func _process(delta: float) -> void:
 	_update_target(p)
 	crosshair.queue_redraw()
 	overlay.queue_redraw()
-	ticker.visible = world.news.current != ""
+	ticker.visible = world.news.current != "" and Game.settings.get("news_ticker", false)
 	if ticker.visible:
 		ticker.text = "  %s  ·  %s  " % [world.news.outlet, world.news.current]
 	var st: String = world.style.label()
@@ -610,8 +634,8 @@ func _update_ability_bar(p: Actor, d: Dictionary) -> void:
 		col = UITheme.ACCENT
 	var tiles := []
 	if p.civilian:
-		tiles.append({"key": "LMB", "name": "Punch", "color": Color("#c8c8c8")})
-		tiles.append({"key": "T", "name": "Suit up", "color": UITheme.ACCENT, "extra": "!"})
+		tiles.append({"kind": "melee", "key": "LMB", "name": "Punch", "color": Color("#c8c8c8")})
+		tiles.append({"kind": "suit", "key": "T", "name": "Suit up", "color": UITheme.ACCENT, "extra": "!"})
 		ability_bar.set_slots(tiles)
 		return
 	var add := func(key: String, slot: String, spec: Dictionary, is_special: bool) -> void:
@@ -621,7 +645,7 @@ func _update_ability_bar(p: Actor, d: Dictionary) -> void:
 		var extra := ""
 		if slot == "primary" and p.pickup_ammo > 0:
 			extra = "x%d" % p.pickup_ammo
-		tiles.append({"key": key, "name": str(spec.get("name", spec["kind"])), "cd": cd, "cd_max": cmax,
+		tiles.append({"kind": str(spec["kind"]), "small": slot.begins_with("power"), "key": key, "name": str(spec.get("name", spec["kind"])), "cd": cd, "cd_max": cmax,
 			"ready": p.energy >= cost, "color": col, "extra": extra})
 	add.call("LMB", "primary", d["primary"], false)
 	add.call("RMB", "secondary", d["secondary"], false)
@@ -629,12 +653,12 @@ func _update_ability_bar(p: Actor, d: Dictionary) -> void:
 	if d.has("utility"):
 		add.call("E", "utility", d["utility"], true)
 	elif p.movement == "grapple":
-		tiles.append({"key": "E", "name": "Grappling line", "color": col})
+		tiles.append({"kind": "grapple", "key": "E", "name": "Grappling line", "color": col})
+	var u := Ultimate.for_character(d)
+	tiles.append({"kind": "ultimate", "fill": clampf(p.ult / 100.0, 0.0, 1.0), "key": "R", "name": str(u.get("name", "Ultimate")), "cd": 0.0, "ready": p.ult >= 100.0 or p.ult_active,
+		"color": UITheme.ACCENT, "extra": ""})
 	for i in p.powers.size():
 		add.call(str(i + 1), "power%d" % (i + 1), p.powers[i], true)
-	var u := Ultimate.for_character(d)
-	tiles.append({"key": "R", "name": str(u.get("name", "Ultimate")), "cd": 0.0, "ready": p.ult >= 100.0 or p.ult_active,
-		"color": UITheme.ACCENT, "extra": "READY" if p.ult >= 100.0 and not p.ult_active else ("%d%%" % int(p.ult) if not p.ult_active else "ON")})
 	ability_bar.set_slots(tiles)
 	ability_bar.offset_left = -ability_bar.custom_minimum_size.x * 0.5
 	ability_bar.offset_right = ability_bar.custom_minimum_size.x * 0.5

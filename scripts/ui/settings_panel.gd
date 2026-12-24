@@ -4,21 +4,22 @@ extends VBoxContainer
 
 signal closed
 
-const CONTROLS_TEXT := """MOVE          W A S D / left stick
-LOOK          Mouse / right stick      ZOOM   Mouse wheel
-JUMP          Space / A                SPRINT / SUPER SPEED   Shift / L3
-PRIMARY       Left mouse / RT          SECONDARY              Right mouse / LT
-SPECIAL       Q / Y                    UTILITY, LIFT & THROW  E / RB
-ULTIMATE      R / R3                   FLY (flyers)           F / LB
-DODGE         V / X                    BLOCK (tap to parry)   B / D-pad right
-LOCK-ON       Z or middle mouse        INTERACT / TAKEDOWN    G / D-pad up
-COSTUME       T / D-pad down           SWITCH TO ALLY         Y
-SCAN          hold X                   MAP & FAST TRAVEL      M
-PHOTO MODE    P                        EMOTES                 5 6 7 8
-EXTRA POWERS  1 2 3                    WEAPON WHEEL           hold H
-GLIDE (capes) hold Space while falling   TELEKINESIS  E (aim), LMB throws
-LOADOUT       character select, or any HQ armory
-SANDBOX TOOLS Tab / Back               PAUSE  Esc / Start      HIDE HUD  F1"""
+const CONTROLS_TEXT := """MOVE     W A S D  +  mouse             left stick
+JUMP     Space   (twice to fly)        A
+RUN      Shift                         L3
+DODGE    Ctrl                          X
+BLOCK    F   (tap just in time to parry)   D-pad right
+
+ATTACK   Left mouse                    RT
+SECOND   Right mouse                   LT
+SPECIAL  Q                             Y
+USE      E   doors, people, cars, lifting; otherwise your utility power    RB
+ULTIMATE R   when its ring is full      R3
+
+MAP  M          MENU  Tab          PAUSE  Esc          SUIT UP  T"""
+const MORE_TEXT := """Extra powers 1 2 3  ·  Power wheel hold H  ·  Lock on Z or middle mouse  ·  Scan hold X
+Switch to ally Y  ·  Photo P  ·  Emotes 5-8  ·  Timeship U  ·  Hide HUD F1
+Capes: hold Space while falling to glide  ·  Flying: Space up, Ctrl down"""
 
 
 func _ready() -> void:
@@ -37,10 +38,12 @@ func _ready() -> void:
 	_check("Mission cutscenes", "cutscenes")
 	_check("Quick-time events in boss fights", "qte")
 	_check("Damage numbers", "damage_numbers")
+	_check("News ticker", "news_ticker")
 	add_child(HSeparator.new())
 	add_child(UITheme.label("CONTROLS", 22, UITheme.ACCENT))
 	var c := UITheme.label(CONTROLS_TEXT, 15, UITheme.TEXT)
 	add_child(c)
+	add_child(UITheme.label(MORE_TEXT, 12, UITheme.DIM))
 	add_child(UITheme.button("Back", func() -> void:
 		Game.save_settings()
 		closed.emit(), 200))

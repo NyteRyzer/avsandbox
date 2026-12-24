@@ -240,6 +240,9 @@ func box(center: Vector3, size: Vector3, xform: Transform3D, color: Color, rot :
 
 ## A flat polygon (in the XY plane, facing -Z) extruded by `depth`.
 func prism(outline: PackedVector2Array, depth: float, xform: Transform3D, color: Color) -> void:
+	if Geometry2D.is_polygon_clockwise(outline):
+		outline = outline.duplicate()
+		outline.reverse()
 	var n := outline.size()
 	var tris := Geometry2D.triangulate_polygon(outline)
 	if tris.is_empty():
@@ -252,7 +255,8 @@ func prism(outline: PackedVector2Array, depth: float, xform: Transform3D, color:
 			normals.append(nrm)
 			colors.append(color)
 		for k in range(0, tris.size(), 3):
-			if side < 0.0:
+			var turned: bool = (outline[tris[k + 1]] - outline[tris[k]]).cross(outline[tris[k + 2]] - outline[tris[k]]) > 0.0
+			if turned == (side > 0.0):
 				indices.append_array([base + tris[k], base + tris[k + 2], base + tris[k + 1]])
 			else:
 				indices.append_array([base + tris[k], base + tris[k + 1], base + tris[k + 2]])

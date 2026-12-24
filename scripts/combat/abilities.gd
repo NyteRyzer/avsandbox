@@ -601,11 +601,13 @@ static func _beam(a: Actor, atk: Dictionary, delta: float, slot: String) -> void
 	for i in origins.size():
 		var core: MeshInstance3D = a.beams[i * 2]
 		var glow: MeshInstance3D = a.beams[i * 2 + 1]
-		core.material_override = CharacterModel.mat(color.lightened(0.5), 0.0, true)
-		glow.material_override = CharacterModel.mat(color, 0.0, true, 0.35)
+		core.mesh = FX._tube_mesh()
+		glow.mesh = FX._tube_mesh()
+		core.material_override = FX.energy_mat(color.lightened(0.3))
+		glow.material_override = FX.energy_mat(color, false, 0.9)
 		var width := 0.035 if style == "eyes" else 0.07
 		FX.place_line(core, origins[i], end, width + flicker)
-		FX.place_line(glow, origins[i], end, width * 3.2 + flicker)
+		FX.place_line(glow, origins[i], end, width * 6.0 + flicker * 2.0)
 	a.beam_slot = slot
 	a.face_dir = Vector3(dir.x, 0, dir.z)
 
@@ -775,6 +777,7 @@ static func explode(world, pos: Vector3, radius: float, dmg: float, source: Acto
 	FX.flash(world, pos, Color("#fff4c0"), radius * 0.5, 0.25, 0.9)
 	FX.sparks(world, pos, color, 30, 14.0, 0.8)
 	FX.smoke(world, pos, radius * 0.6, 1.8)
+	FX.scorch(world, pos, radius * 0.7)
 	Sfx.play("explosion", pos, 2.0)
 	Game.report_combat(pos)
 	world.shake_at(pos, 0.5)

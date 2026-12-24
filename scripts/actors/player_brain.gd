@@ -24,6 +24,7 @@ func _pick_lock(a: Actor) -> Actor:
 			best_score = score
 			best = o
 	return best
+var _tap_t := 0.0
 var _aim_hold := 0.0
 var enabled := true
 
@@ -57,16 +58,26 @@ func update(a: Actor, delta: float) -> void:
 	a.in_jump = Input.is_action_just_pressed("jump")
 	a.in_up = Input.is_action_pressed("jump")
 	a.in_down = Input.is_action_pressed("descend")
-	a.in_fly_toggle = Input.is_action_just_pressed("fly")
+	# F, or a double tap on Space, takes off. Those who can't fly block with F.
+	var flies: bool = a.movement == "flight"
+	a.in_fly_toggle = Input.is_action_just_pressed("fly") and flies
+	_tap_t = maxf(0.0, _tap_t - delta)
+	if a.in_jump:
+		if _tap_t > 0.0 and flies:
+			a.in_fly_toggle = true
+			_tap_t = 0.0
+		else:
+			_tap_t = 0.3
 	a.in_primary = Input.is_action_pressed("attack")
 	a.in_secondary = Input.is_action_pressed("secondary")
 	a.in_special = Input.is_action_just_pressed("special")
 	for k in 3:
 		a.in_power[k] = Input.is_action_just_pressed("power_%d" % (k + 1))
-	a.in_ability = Input.is_action_just_pressed("ability")
-	a.in_dodge = Input.is_action_just_pressed("dodge")
+	a.in_ability = Input.is_action_just_pressed("ability") and Engine.get_process_frames() - a.world.context_frame > 4
+	# Ctrl or C dodges on the ground and goes down in the air.
+	a.in_dodge = Input.is_action_just_pressed("dodge") or (Input.is_action_just_pressed("descend") and a.is_on_floor() and not a.flying)
 	a.in_ultimate = Input.is_action_just_pressed("ultimate")
-	a.in_block = Input.is_action_pressed("block")
+	a.in_block = Input.is_action_pressed("block") or (Input.is_action_pressed("fly") and not flies)
 	a.aim_point = cam_rig.aim_point(a)
 	# Lock-on: the camera tracks the target and every attack aims at it.
 	if Input.is_action_just_pressed("lock_on"):

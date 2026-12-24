@@ -438,18 +438,21 @@ func thug_def(gang: int) -> Dictionary:
 	var g: Dictionary = GANGS[clampi(gang, 0, GANGS.size() - 1)]
 	var armed := rng.randf() < 0.55
 	var female := rng.randf() < 0.3
+	# Everyone on the crew fights their own way.
+	var tool: String = "" if armed or rng.randf() < 0.55 else ["dagger", "mace", "staff"][rng.randi() % 3]
+	var style: String = {"dagger": "blade", "mace": "mace", "staff": "staff"}.get(tool, ["", "kick", "heavy_punch"][rng.randi() % 3])
 	return {
 		"id": "thug", "name": g["name"], "alias": g["name"], "side": "villain", "home": "any",
 		"health": 55, "speed": 0.95, "power": 0.7, "movement": "run",
-		"primary": {"kind": "gun", "damage": 5, "cooldown": 0.5} if armed else {"kind": "melee", "damage": 9},
-		"secondary": {"kind": "melee", "damage": 8},
+		"primary": {"kind": "gun", "damage": 5, "cooldown": 0.5} if armed else {"kind": "melee", "damage": 9, "style": style},
+		"secondary": {"kind": "melee", "damage": 8, "style": style},
 		"special": {"kind": "rage"},
 		"look": {"suit": g["suit"], "legs": g["legs"], "accent": g["accent"],
 			"skin": SKINS[rng.randi() % SKINS.size()], "hair": HAIRS[rng.randi() % HAIRS.size()],
 			"coat_color": g["suit"], "glove_length": 0.0, "boots": SHOES[rng.randi() % SHOES.size()], "boot_height": 0.12,
 			"hair_style": ["ponytail", "long", "short", "curly"][rng.randi() % 4] if female else ["short", "buzz", "bald", "curly"][rng.randi() % 4],
 			"facial": "" if female else ["", "stubble", "beard", "goatee"][rng.randi() % 4], "build": "female" if female else ("bulky" if rng.randf() < 0.25 else "male"),
-			"wear": _gang_wear(g), "gear": {"right": ["pistol", "pistol", "pistol_big"][rng.randi() % 3]} if armed else ({"right": ["dagger", "mace", "staff"][rng.randi() % 3]} if rng.randf() < 0.3 else {}), "sleeve": 2.0 if rng.randf() < 0.7 else 0.45, "sole": "#e8e8e8", "hat_color": g["accent"],
+			"wear": _gang_wear(g), "gear": {"right": ["pistol", "pistol", "pistol_big"][rng.randi() % 3]} if armed else ({"right": tool} if tool != "" else {}), "sleeve": 2.0 if rng.randf() < 0.7 else 0.45, "sole": "#e8e8e8", "hat_color": g["accent"],
 			"extras": [], "anim": {"run": ["swagger", "heavy", "stalk", "athlete"][rng.randi() % 4],
 				"idle": ["menace", "pockets", "fists", "hunched"][rng.randi() % 4], "cadence": rng.randf_range(0.85, 1.15), "sway": rng.randf_range(0.0, 0.2)}},
 	}

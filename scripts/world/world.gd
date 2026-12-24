@@ -331,7 +331,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("sandbox_menu"):
 		sandbox_menu.toggle()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("interact"):
+	elif event.is_action_pressed("interact") or (event.is_action_pressed("ability") and interact_first()):
+		context_frame = Engine.get_process_frames()
 		interact()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("map"):
@@ -565,21 +566,31 @@ func interact_prompt() -> String:
 	if ship.piloted:
 		return ""
 	if vehicle:
-		return "%d km/h   ·   W/S drive  ·  A/D steer  ·  Space handbrake  ·  Shift nitro  ·  G get out" % int(vehicle.speed_kmh())
+		return "%d km/h   ·   W/S drive  ·  A/D steer  ·  Space handbrake  ·  Shift nitro  ·  E get out" % int(vehicle.speed_kmh())
 	if not door.is_empty():
 		var what: String = door["interior"]
 		if what == "waverider":
-			return "[G]  Board the Waverider   ·   [U]  Take off in it"
+			return "[E]  Board the Waverider   ·   [U]  Take off in it"
 		if what == "helm":
-			return "[G]  Take the helm   ·   [U]  works from anywhere"
+			return "[E]  Take the helm"
 		if what in Interiors.ORDER:
-			return "[G]  Enter " + str(door["name"])
-		return "[G]  " + str(door["name"])
+			return "[E]  Enter " + str(door["name"])
+		return "[E]  " + str(door["name"])
 	if inside == "" and _can_run_between_worlds():
 		return "[G]  Run into the Speed Force / to another Earth"
 	if inside == "" and _can_breach():
 		return "[G]  Open a breach to another Earth"
 	return ""
+
+
+## E does what is in front of you before it fires a power.
+var context_frame := -100
+
+
+func interact_first() -> bool:
+	if ship.piloted or vehicle or carrying:
+		return true
+	return not door.is_empty() and player != null and player.held_prop == null and not player.tk_hold
 
 
 func _can_run_between_worlds() -> bool:
@@ -647,7 +658,7 @@ func use_door(d: Dictionary) -> void:
 		"rescue":
 			carrying = d["actor"]
 			carrying.collision_layer = 0
-			notify("Carry them to the ambulance. [G] puts them down.", Color("#60ff90"))
+			notify("Carry them to the ambulance. [E] puts them down.", Color("#60ff90"))
 		"recruit":
 			recruit(d["actor"])
 		"jump_ship":
@@ -670,7 +681,7 @@ func use_door(d: Dictionary) -> void:
 			carrying = d["actor"]
 			carrying.collision_layer = 0
 			carrying.set_meta("pinned", true)
-			notify("Carry them to Iron Heights, Arkham or the CCPD holding cell. [G] at a cell locks them up.", Color("#9fc8ff"))
+			notify("Carry them to Iron Heights, Arkham or the CCPD holding cell. [E] at a cell locks them up.", Color("#9fc8ff"))
 		"elevator":
 			var room := str(d.get("data", inside))
 			if city.roofs.has(room):
@@ -996,7 +1007,7 @@ var recent_chars: Array[String] = []   # most recently played first
 ## right where you stand. Tap again to flip back.
 func quick_swap() -> void:
 	if recent_chars.size() < 2:
-		notify("No allies to switch to. Recruit heroes with [G], spawn some from the Tab menu, or pick another hero to flip between them with [Y].", Color("#ffd27a"))
+		notify("No allies to switch to. Recruit heroes with [E], spawn some from the Tab menu, or pick another hero to flip between them with [Y].", Color("#ffd27a"))
 		return
 	var prev: String = recent_chars[1]
 	var at := player.global_position
@@ -1240,7 +1251,7 @@ func call_waverider() -> void:
 	FX.flash(self, above, Color("#d8c8ff"), 14.0, 0.5, 0.7)
 	Sfx.play("teleport", above, 2.0)
 	ship.take_helm()
-	notify("Gideon brings the Waverider to you.  [U] bail out  ·  [G] walk to the bridge", Color("#bfe8ff"))
+	notify("Gideon brings the Waverider to you.  [U] bail out  ·  [E] walk to the bridge", Color("#bfe8ff"))
 	Game.record("waverider_calls")
 
 
@@ -1273,7 +1284,7 @@ func call_jump_ship() -> void:
 	jump_ship = JumpShip.new().setup(self)
 	add_child(jump_ship)
 	jump_ship.arrive(Vector3(spot.x, ground + 1.65, spot.z))
-	notify("Gideon sends the Jump Ship down for you. [G] to board it.", Color("#ffb04a"))
+	notify("Gideon sends the Jump Ship down for you. [E] to board it.", Color("#ffb04a"))
 	Game.record("jump_ship_calls")
 
 

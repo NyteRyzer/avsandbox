@@ -28,7 +28,7 @@ func _ready() -> void:
 			get_tree().quit(1 if _failed > 0 else 0)
 			return
 	for test in ["test_roster_is_valid", "test_roster_has_both_sides", "test_ability_defaults_cover_roster",
-			"test_factions", "test_city_is_deterministic", "test_rig_body", "test_facades", "test_drone_model", "test_streets", "test_render_scale"]:
+			"test_factions", "test_city_is_deterministic", "test_rig_body", "test_facades", "test_solid_shapes", "test_drone_model", "test_streets", "test_render_scale"]:
 		_current = test
 		call(test)
 	if "quick" in OS.get_cmdline_user_args():      # just the ones that need no world
@@ -41,6 +41,8 @@ func _ready() -> void:
 	await test_terrain()
 	_current = "test_no_floating_words"
 	await test_no_floating_words()
+	_current = "test_simple_controls"
+	await test_simple_controls()
 	_current = "test_combat"
 	await test_combat()
 	_current = "test_player_input"
@@ -2518,6 +2520,48 @@ func test_rig_body() -> void:
 
 
 ## Kit walls: they cover all four faces, leave doors clear, load their meshes.
+## Every face must point outward, or you see straight through the shape.
+func test_solid_shapes() -> void:
+	var square := PackedVector2Array([Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)])
+	var back := square.duplicate()
+	back.reverse()
+	for shape in 4:
+		var mb := MeshBuilder.new()
+		match shape:
+			0: mb.prism(square, 0.5, Transform3D(), Color.WHITE)
+			1: mb.prism(back, 0.5, Transform3D(), Color.WHITE)
+			2: mb.box(Vector3.ZERO, Vector3.ONE, Transform3D(), Color.WHITE)
+			3: Gear.sweep(mb, [Vector3.DOWN, Vector3.UP], [Vector2(0.2, 0.2), Vector2(0.2, 0.2)], Transform3D(), Color.WHITE)
+		var wrong := 0
+		for k in range(0, mb.indices.size(), 3):
+			var a: Vector3 = mb.verts[mb.indices[k]]
+			var b: Vector3 = mb.verts[mb.indices[k + 1]]
+			var c: Vector3 = mb.verts[mb.indices[k + 2]]
+			var face := (c - a).cross(b - a)
+			if face.length() > 0.0001 and (face.dot(a + b + c) <= 0.0 or face.dot(mb.normals[mb.indices[k]]) <= 0.0):
+				wrong += 1
+		check(wrong == 0, "shape %d is solid from outside (%d faces wrong)" % [shape, wrong])
+
+
+func test_simple_controls() -> void:
+	await get_tree().process_frame
+	var hud: Hud = world.hud
+	check(Hud._first_task("\n\nA\nb\n\nC") == "A\nb", "the tracker shows only the most pressing task")
+	check(hud.ability_bar.slots.size() >= 4, "the bar shows the main powers")
+	for s in hud.ability_bar.slots:
+		check(s.has("kind") and AbilityBar.picture(str(s["kind"])) != "", "%s has a picture" % s.get("name", "?"))
+	var was: Dictionary = world.door
+	world.door = {}
+	check(not world.interact_first(), "E fires the power when nothing is in reach")
+	world.door = {"interior": "exit", "name": "Door"}
+	check(world.interact_first() and world.interact_prompt().begins_with("[E]"), "E uses the door in front of you")
+	world.door = was
+	FX.scorch(world, world.player.global_position, 2.0)
+	FX.glint(world, world.player.chest(), Color.WHITE)
+	FX.lightning(world, Vector3.ZERO, Vector3.UP * 4.0, Color.CYAN, 0.1)
+	await _frames(3)
+
+
 func test_facades() -> void:
 	var rect := Rect2(0, 0, 20, 12)
 	var sets := Facades.layout(rect, 30.0, [])

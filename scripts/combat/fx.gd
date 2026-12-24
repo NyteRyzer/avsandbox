@@ -5,7 +5,7 @@ extends RefCounted
 
 static var _unit_box: BoxMesh
 static var _unit_sphere: SphereMesh
-static var _spark_mesh: SphereMesh
+static var _spark_mesh: CapsuleMesh
 
 
 static func _root(world) -> Node3D:
@@ -27,6 +27,110 @@ static func _sphere_mesh() -> SphereMesh:
 		_unit_sphere.radial_segments = 20
 		_unit_sphere.rings = 10
 	return _unit_sphere
+
+
+static var _tube: ArrayMesh
+static var _energy := {}
+static var _soft: GradientTexture2D
+
+
+## A unit tube along Z, for beams and bolts.
+static func _tube_mesh() -> ArrayMesh:
+	if _tube == null:
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.5
+		cyl.bottom_radius = 0.5
+		cyl.height = 1.0
+		cyl.radial_segments = 10
+		cyl.rings = 1
+		cyl.cap_top = false
+		cyl.cap_bottom = false
+		var st := SurfaceTool.new()
+		st.append_from(cyl, 0, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO))
+		_tube = st.commit()
+	return _tube
+
+
+static func energy_mat(color: Color, core := true, alpha := 1.0) -> ShaderMaterial:
+	var key := "%s%s%.2f" % [color.to_html(), core, alpha]
+	if not _energy.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/energy.gdshader")
+		m.set_shader_parameter("color", Color(color, alpha))
+		m.set_shader_parameter("core", 1.0 if core else 0.0)
+		_energy[key] = m
+	return _energy[key]
+
+
+static func _burst_mat(shader: Shader, color: Color, alpha: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = shader
+	m.set_shader_parameter("color", Color(color, alpha))
+	m.set_shader_parameter("age", 0.0)
+	return m
+
+
+## A soft round blot, for smoke and scorch marks.
+static func soft_dot() -> GradientTexture2D:
+	if _soft == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.5), Color(1, 1, 1, 0)])
+		_soft = GradientTexture2D.new()
+		_soft.gradient = g
+		_soft.fill = GradientTexture2D.FILL_RADIAL
+		_soft.fill_from = Vector2(0.5, 0.5)
+		_soft.fill_to = Vector2(1.0, 0.5)
+		_soft.width = 128
+		_soft.height = 128
+	return _soft
+
+
+## A quick four-pointed glint: an attack is coming.
+static func glint(world, pos: Vector3, color: Color) -> void:
+	for k in 2:
+		var mi := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = Vector2(0.9, 0.07) if k == 0 else Vector2(0.07, 0.6)
+		mi.mesh = quad
+		var m := glow_mat(color.lightened(0.4))
+		m.albedo_texture = soft_dot()
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.no_depth_test = true
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_root(world).add_child(mi)
+		mi.global_position = pos
+		var t := mi.create_tween()
+		t.tween_property(m, "albedo_color:a", 0.0, 0.28).set_ease(Tween.EASE_IN)
+		t.tween_callback(mi.queue_free)
+
+
+## A black burn on the ground that fades away.
+static func scorch(world, pos: Vector3, radius: float) -> void:
+	var from := pos + Vector3.UP * 1.0
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * (radius + 2.0), Game.LAYER_WORLD)
+	var hit: Dictionary = _root(world).get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or (hit["normal"] as Vector3).y < 0.8:
+		return
+	var mi := MeshInstance3D.new()
+	var quad := PlaneMesh.new()
+	quad.size = Vector2.ONE * radius * 2.0
+	mi.mesh = quad
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = soft_dot()
+	m.albedo_color = Color(0.02, 0.018, 0.015, 0.85)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 1.0
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_root(world).add_child(mi)
+	mi.global_position = (hit["position"] as Vector3) + Vector3.UP * 0.07
+	mi.rotation.y = randf() * TAU
+	var t := mi.create_tween()
+	t.tween_interval(6.0)
+	t.tween_property(m, "albedo_color:a", 0.0, 3.0)
+	t.tween_callback(mi.queue_free)
 
 
 static func glow_mat(color: Color, alpha := 1.0) -> StandardMaterial3D:
@@ -69,14 +173,16 @@ static func place_line(mi: MeshInstance3D, a: Vector3, b: Vector3, width: float)
 
 static func line(world, a: Vector3, b: Vector3, color: Color, width: float, life: float) -> void:
 	var mi := make_line(world, color)
+	mi.mesh = _tube_mesh()
+	mi.material_override = energy_mat(color)
 	place_line(mi, a, b, width)
 	_free_after(mi, life)
 
 
 ## A jagged bolt: a bright core, a soft glow sleeve and a few forks.
 static func lightning(world, a: Vector3, b: Vector3, color: Color, life := 0.2, jitter := 0.6, segments := 6, forks := 1) -> void:
-	var core := CharacterModel.mat(color.lightened(0.55), 0.0, true)
-	var glow := CharacterModel.mat(color, 0.0, true, 0.35)
+	var core := energy_mat(color.lightened(0.4))
+	var glow := energy_mat(color, false, 0.8)
 	var pts := [a]
 	for i in range(1, segments):
 		var t := float(i) / segments
@@ -85,7 +191,7 @@ static func lightning(world, a: Vector3, b: Vector3, color: Color, life := 0.2, 
 	var width := 0.045 if jitter < 1.0 else 0.07
 	for i in pts.size() - 1:
 		_bolt_segment(world, pts[i], pts[i + 1], core, width, life)
-		_bolt_segment(world, pts[i], pts[i + 1], glow, width * 4.0, life * 0.8)
+		_bolt_segment(world, pts[i], pts[i + 1], glow, width * 6.0, life * 0.8)
 	for f in forks:
 		if pts.size() < 3:
 			break
@@ -98,7 +204,7 @@ static func lightning(world, a: Vector3, b: Vector3, color: Color, life := 0.2, 
 
 static func _bolt_segment(world, a: Vector3, b: Vector3, m: Material, width: float, life: float) -> void:
 	var mi := MeshInstance3D.new()
-	mi.mesh = _box_mesh()
+	mi.mesh = _tube_mesh()
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_root(world).add_child(mi)
@@ -106,16 +212,28 @@ static func _bolt_segment(world, a: Vector3, b: Vector3, m: Material, width: flo
 	_free_after(mi, life * randf_range(0.6, 1.0))
 
 
+static var _fade: Curve
+
+
+static func _fade_out() -> Curve:
+	if _fade == null:
+		_fade = Curve.new()
+		_fade.add_point(Vector2(0, 1))
+		_fade.add_point(Vector2(0.6, 0.8))
+		_fade.add_point(Vector2(1, 0))
+	return _fade
+
+
 static func sparks(world, pos: Vector3, color: Color, count := 12, speed := 6.0, life := 0.5) -> void:
 	if _spark_mesh == null:
-		_spark_mesh = SphereMesh.new()
-		_spark_mesh.radius = 0.06
-		_spark_mesh.height = 0.12
-		_spark_mesh.radial_segments = 6
-		_spark_mesh.rings = 3
+		_spark_mesh = CapsuleMesh.new()
+		_spark_mesh.radius = 0.018
+		_spark_mesh.height = 0.26
+		_spark_mesh.radial_segments = 5
+		_spark_mesh.rings = 1
 	var p := CPUParticles3D.new()
 	p.mesh = _spark_mesh
-	p.material_override = CharacterModel.mat(color, 0.0, true)
+	p.material_override = CharacterModel.mat(color.lightened(0.35), 0.0, true)
 	p.amount = maxi(1, count)
 	p.one_shot = true
 	p.explosiveness = 0.95
@@ -124,6 +242,8 @@ static func sparks(world, pos: Vector3, color: Color, count := 12, speed := 6.0,
 	p.spread = 180.0
 	p.initial_velocity_min = speed * 0.4
 	p.initial_velocity_max = speed
+	p.particle_flag_align_y = true
+	p.scale_amount_curve = _fade_out()
 	p.gravity = Vector3(0, -12, 0)
 	p.scale_amount_min = 0.6
 	p.scale_amount_max = 1.4
@@ -159,7 +279,7 @@ static func light(parent: Node3D, color: Color, light_range: float, energy: floa
 static func flash(world, pos: Vector3, color: Color, radius: float, life := 0.35, alpha := 0.7) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _sphere_mesh()
-	var m := glow_mat(color, alpha)
+	var m := _burst_mat(preload("res://shaders/blast.gdshader"), color, alpha)
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_root(world).add_child(mi)
@@ -169,19 +289,16 @@ static func flash(world, pos: Vector3, color: Color, radius: float, life := 0.35
 	mi.scale = Vector3.ONE * radius * 0.3
 	var t := mi.create_tween().set_parallel(true)
 	t.tween_property(mi, "scale", Vector3.ONE * radius * 2.0, life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	t.tween_property(m, "albedo_color:a", 0.0, life)
+	t.tween_property(m, "shader_parameter/age", 1.0, life)
 	t.chain().tween_callback(mi.queue_free)
 
 
 static func ring(world, pos: Vector3, color: Color, radius: float, life := 0.4, normal := Vector3.UP) -> void:
 	var mi := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.85
-	torus.outer_radius = 1.0
-	torus.rings = 24
-	torus.ring_segments = 6
-	mi.mesh = torus
-	var m := glow_mat(color, 0.8)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(2, 2)
+	mi.mesh = plane
+	var m := _burst_mat(preload("res://shaders/shock.gdshader"), color, 0.9)
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_root(world).add_child(mi)
@@ -195,7 +312,7 @@ static func ring(world, pos: Vector3, color: Color, radius: float, life := 0.4, 
 	var grow := func(s: float) -> void:
 		mi.global_transform.basis = start * Basis.from_scale(Vector3(s, 1.0, s))
 	tw.tween_method(grow, 0.3, radius, life).set_ease(Tween.EASE_OUT)
-	tw.tween_property(m, "albedo_color:a", 0.0, life)
+	tw.tween_property(m, "shader_parameter/age", 1.0, life)
 	tw.chain().tween_callback(mi.queue_free)
 
 
@@ -212,21 +329,35 @@ static func sonic_wave(world, origin: Vector3, dir: Vector3, color: Color, reach
 		world.get_tree().create_timer(0.04 * i).timeout.connect(later)
 
 
+static var _quad: QuadMesh
+
+
+static func _smoke_quad() -> QuadMesh:
+	if _quad == null:
+		_quad = QuadMesh.new()
+	return _quad
+
+
 static func smoke(world, pos: Vector3, radius: float, life := 2.5) -> void:
 	for i in 9:
 		var off := Vector3(randf_range(-1, 1), randf_range(0, 0.8), randf_range(-1, 1)) * radius * 0.6
 		var mi := MeshInstance3D.new()
-		mi.mesh = _sphere_mesh()
+		mi.mesh = _smoke_quad()
 		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.62, 0.62, 0.62, 0.7)
+		var g := randf_range(0.32, 0.55)
+		m.albedo_color = Color(g, g, g * 0.98, 0.75)
+		m.albedo_texture = soft_dot()
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.billboard_keep_scale = true
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mi.material_override = m
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_root(world).add_child(mi)
 		mi.global_position = pos + off
-		mi.scale = Vector3.ONE * radius * 0.2
+		mi.scale = Vector3.ONE * radius * 0.6
 		var t := mi.create_tween().set_parallel(true)
-		t.tween_property(mi, "scale", Vector3.ONE * radius * randf_range(0.4, 0.65), life * 0.4).set_ease(Tween.EASE_OUT)
+		t.tween_property(mi, "scale", Vector3.ONE * radius * randf_range(1.2, 1.9), life * 0.4).set_ease(Tween.EASE_OUT)
+		t.tween_property(mi, "position:y", mi.position.y + radius * 0.8, life * 1.3)
 		t.tween_property(m, "albedo_color:a", 0.0, life).set_delay(life * 0.3)
 		t.chain().tween_callback(mi.queue_free)
 

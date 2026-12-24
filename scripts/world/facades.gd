@@ -58,6 +58,10 @@ static func piece(n: String) -> Mesh:
 			m.vertex_color_use_as_albedo = false
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			m.normal_scale = 0.6
+			for slot in [BaseMaterial3D.TEXTURE_ALBEDO, BaseMaterial3D.TEXTURE_NORMAL, BaseMaterial3D.TEXTURE_ROUGHNESS]:
+				var tex: Texture2D = m.get_texture(slot)
+				if tex and tex.resource_path.get_file() != "" and not tex.get_image().has_mipmaps():
+					m.set_texture(slot, City.wall_texture(tex.resource_path.get_file()))
 			mesh.surface_set_material(i, m)
 		if kind.begins_with("MI_FakeInterior"):
 			mesh.surface_set_material(i, _room)
