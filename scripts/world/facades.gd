@@ -12,12 +12,18 @@ const FAR := 90.0
 const MAX_FLOORS := 6
 const OUT := 0.27          # panels are 0.25 m deep; clear the box and shop glass
 const DOOR_GAP := 4.0
-## ground window, ground wall, floor window, floor wall, cornice
+## ground window, ground wall, floor window, floor wall, cornice, corner column
 const STYLES := [
-	["Metal_FirstFloor_Window", "Metal_FirstFloor_Wall", "Brick_Window_Square_Single", "Brick_Plain_3", "Cornice_Trim_Center"],
-	["Trim_FirstFloor_Window_001", "Trim_Plain_3", "Trim_Window", "Trim_Plain_3", "Cornice_Trim_Center"],
-	["Metal_FirstFloor_Window", "Metal_FirstFloor_Wall", "Metal_FullWindow", "Metal_FullWindow", "Cornice_Metal_Center"],
+	["Trim_FirstFloor_Window_001", "Trim_Plain_3", "Brick_Window_CurvedDouble", "Brick_Plain_3", "Cornice_Trim_Center", ""],
+	["Trim_FirstFloor_Window_001", "Trim_Plain_3", "Trim_Window", "Trim_Plain_3", "Cornice_Trim_Center", "Trim_Column"],
+	["Metal_FirstFloor_Window", "Metal_FirstFloor_Wall", "Metal_FullWindow", "Metal_FullWindow", "Cornice_Metal_Center", "Metal_Column"],
+	["Metal_FirstFloor_Window", "Metal_FirstFloor_Wall", "Metal_Window", "Brick_Plain_3", "Cornice_Metal_Center", "Metal_Column"],
+	["Metal_FirstFloor_Window", "Metal_FirstFloor_Wall", "Brick_Window_Trim", "Brick_Plain_3", "Cornice_Trim_Center", ""],
+	["Trim_FirstFloor_Window_001", "Trim_Plain_3", "Brick_RedWhite_DoubleWindow", "Brick_Plain_3", "Cornice_Trim_Center", "Trim_Column"],
+	["Metal_FirstFloor_Window", "Metal_FirstFloor_Wall", "Brick_Inset_Window_Curved", "Brick_Plain_3", "Cornice_Metal_Center", ""],
 ]
+## Windows that take two bays.
+const WIDE := ["Brick_Window_CurvedDouble", "Metal_Window", "Brick_RedWhite_DoubleWindow", "Brick_Inset_Window_Curved"]
 
 static var _pieces := {}
 static var _room: StandardMaterial3D
@@ -39,6 +45,7 @@ static func piece(n: String) -> Mesh:
 		_room = StandardMaterial3D.new()
 		_room.albedo_texture = load(DIR + "T_dark_interior.png")
 		_room.emission_enabled = true
+		_room.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 		_room.emission_texture = load(DIR + "T_lit_interior_1.png")
 		_room.emission_energy_multiplier = 0.15
 	for i in mesh.get_surface_count():
@@ -65,17 +72,20 @@ static func piece(n: String) -> Mesh:
 	return mesh
 
 
-## Style for a building: metal and glass for towers, stone or brick below.
-static func style_for(rect: Rect2, h: float) -> int:
-	if h > 90.0:
+## Style for a building, matching its far wall (-1: not known). Brick comes in
+## four versions.
+static func style_for(rect: Rect2, h: float, walls := -1) -> int:
+	if walls == 2 or (walls < 0 and h > 90.0):
 		return 2
-	return absi(int(rect.position.x * 3.0 + rect.position.y * 7.0)) % 2
+	if walls == 1 or walls == 3:
+		return walls
+	return [0, 4, 5, 6][absi(int(rect.position.x * 3.0 + rect.position.y * 7.0)) % 4]
 
 
 ## Panel transforms by piece name. Pure, so it can be tested without a world.
-static func layout(rect: Rect2, h: float, doors: Array) -> Dictionary:
+static func layout(rect: Rect2, h: float, doors: Array, walls := -1) -> Dictionary:
 	var out := {}
-	var st: Array = STYLES[style_for(rect, h)]
+	var st: Array = STYLES[style_for(rect, h, walls)]
 	var floors := mini(MAX_FLOORS, int((h - 1.0) / PANEL.y))
 	if floors < 1 or rect.size.x < 6.0 or rect.size.y < 6.0:
 		return out
@@ -95,10 +105,29 @@ static func layout(rect: Rect2, h: float, doors: Array) -> Dictionary:
 			for f in floors:
 				if f < 2 and _by_door(p, doors):
 					continue
-				var solid := col == 0 or col == cols - 1 or (f > 0 and col % 4 == 3)
-				var name: String = st[(0 if f == 0 else 2) + (1 if solid else 0)]
-				_put(out, name, Transform3D(face_basis, p + Vector3.UP * f * PANEL.y))
+				var y := Vector3.UP * f * PANEL.y
+				var solid := col == 0 or col == cols - 1
+				if f > 0 and WIDE.has(st[2]):
+					# Pairs of bays: windows fill two, what is left over is wall.
+					var pair := (col - 1) / 2
+					if not solid and pair * 2 + 2 < cols - 1 and pair % 4 != 3 and not (f < 2 and (_by_door(p + along * PANEL.x, doors) or _by_door(p - along * PANEL.x, doors))):
+						if col % 2 == 1:
+							_put(out, st[2], Transform3D(face_basis, p + along * PANEL.x * sx * 0.5 + y))
+						continue
+					solid = true
+				elif f > 0 and col % 4 == 3:
+					solid = true
+				_put(out, st[(0 if f == 0 else 2) + (1 if solid else 0)], Transform3D(face_basis, p + y))
+				if f > 0 and not solid and st[2] == "Brick_Window_Trim" and (col * 7 + f * 5 + face) % 6 == 0:
+					_put(out, "Prop_ACUnit", Transform3D(face_basis, p + y + Vector3.UP * 0.35 + n * 0.05))
 			_put(out, st[4], Transform3D(face_basis, p + Vector3.UP * floors * PANEL.y))
+		if st[5] != "":
+			var corner := base - along * (width * 0.5 + OUT)
+			for f in floors:
+				if f < 2 and _by_door(corner, doors):
+					continue
+				var part: String = "_Bottom" if f == 0 else ("_Top" if f == floors - 1 else "_Center")
+				_put(out, st[5] + part, Transform3D(Basis(along, Vector3.UP, n), corner + Vector3.UP * f * PANEL.y))
 	return out
 
 
@@ -131,7 +160,7 @@ func dress(b: Dictionary) -> void:
 	var back := node.transform.affine_inverse()
 	var doors: Array = city.doors.map(func(d): return back * (d["pos"] as Vector3))
 	doors.append_array(city.landmarks.map(func(l): return back * (l["pos"] as Vector3)))
-	var sets := layout(b["rect"], b["h"], doors)
+	var sets := layout(b["rect"], b["h"], doors, int(b.get("walls", -1)))
 	for name in sets:
 		var list: Array = sets[name]
 		var mm := MultiMesh.new()
@@ -150,6 +179,15 @@ func clear() -> void:
 	for n in dressed.values():
 		n.queue_free()
 	dressed.clear()
+
+
+## Lamps behind the kit windows come on with the rest of the city.
+static func set_night(f: float) -> void:
+	if _room == null:
+		piece("Trim_Window")
+	_room.emission_energy_multiplier = 0.12 + 0.75 * f
+	_room.emission = Color(1.0, 0.8, 0.55)
+	_room.albedo_color = Color(1.0, 0.93, 0.82)
 
 
 ## Dresses the nearest bare building and undresses the ones left behind.
@@ -176,6 +214,4 @@ func _process(delta: float) -> void:
 	if _t > 0.0 or city == null or not is_instance_valid(city) or Game.player == null or not is_instance_valid(Game.player):
 		return
 	_t = 0.12
-	if _room:
-		_room.emission_energy_multiplier = 0.15 + 1.2 * city.night
 	update_around(Game.player.global_position)

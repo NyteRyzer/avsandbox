@@ -2542,6 +2542,12 @@ func test_facades() -> void:
 				check(Vector2(xf.origin.x - 10.0, xf.origin.z - 12.5).length() >= Facades.DOOR_GAP, "panels leave the door clear")
 	check(with_door < count, "a door opens a gap")
 	check(Facades.layout(rect, 3.0, []).is_empty(), "sheds are left alone")
+	for walls in 4:
+		var sheet := Facades.layout(rect, 30.0, [], walls)
+		for name in sheet:
+			check(Facades.piece(name).get_surface_count() > 0, "wall style %d has its %s" % [walls, name])
+	for style in City.STYLES:
+		check(style["walls"].size() == style["facades"].size(), "every facade colour has a wall style")
 
 
 ## The Watcher Drone uses the drop-in model slot, with its own animations.

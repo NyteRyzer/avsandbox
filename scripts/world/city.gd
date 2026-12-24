@@ -44,29 +44,29 @@ const IRON_HEIGHTS := Vector2(1700, -560)
 
 ## Per-island architecture.
 const STYLES := [
-	{"facades": ["#363d45", "#262d33", "#454842"], "glass": "#2a3c48", "min_h": 14.0, "max_h": 200.0, "towers": 0.55,
+	{"facades": ["#363d45", "#262d33", "#454842"], "walls": [1, 3, 0], "glass": "#2a3c48", "min_h": 14.0, "max_h": 200.0, "towers": 0.55,
 		"lights": 0.75, "trees": false, "fog": 0.0},
-	{"facades": ["#7a3d2c", "#8f7d68", "#6a4434"], "glass": "#4c5a68", "min_h": 10.0, "max_h": 110.0, "towers": 0.25,
+	{"facades": ["#7a3d2c", "#8f7d68", "#6a4434"], "walls": [0, 1, 0], "glass": "#4c5a68", "min_h": 10.0, "max_h": 110.0, "towers": 0.25,
 		"lights": 1.0, "trees": true, "fog": 0.0},
-	{"facades": ["#d2dae2", "#7a9ab8", "#aab4be"], "glass": "#5a8ab0", "min_h": 16.0, "max_h": 180.0, "towers": 0.5,
+	{"facades": ["#d2dae2", "#7a9ab8", "#aab4be"], "walls": [3, 3, 1], "glass": "#5a8ab0", "min_h": 16.0, "max_h": 180.0, "towers": 0.5,
 		"lights": 1.0, "trees": true, "palms": true, "fog": 0.0},
-	{"facades": ["#8a6a4a", "#6b5a4b", "#a28c6c"], "glass": "#5a5048", "min_h": 6.0, "max_h": 34.0, "towers": 0.0,
+	{"facades": ["#8a6a4a", "#6b5a4b", "#a28c6c"], "walls": [0, 1, 0], "glass": "#5a5048", "min_h": 6.0, "max_h": 34.0, "towers": 0.0,
 		"lights": 0.9, "trees": true, "fog": 0.0},
 	# Gotham: soot-black gothic towers under a permanent overcast.
-	{"facades": ["#3a3634", "#2e2c2e", "#4a4038"], "glass": "#22303a", "min_h": 18.0, "max_h": 230.0, "towers": 0.5,
+	{"facades": ["#3a3634", "#2e2c2e", "#4a4038"], "walls": [1, 1, 0], "glass": "#22303a", "min_h": 18.0, "max_h": 230.0, "towers": 0.5,
 		"lights": 0.55, "trees": false, "fog": 0.0, "gothic": true, "sky": ["#14161c", "#3a3c46", 0.8], "haze": 3.0, "weather": "rain"},
 	# Smallville: farmland around a small Main Street.
-	{"facades": ["#c8b89a", "#a8402a", "#e8e0d0"], "glass": "#5a6a78", "min_h": 5.0, "max_h": 12.0, "towers": 0.0,
+	{"facades": ["#c8b89a", "#a8402a", "#e8e0d0"], "walls": [0, 0, 1], "glass": "#5a6a78", "min_h": 5.0, "max_h": 12.0, "towers": 0.0,
 		"lights": 0.9, "trees": true, "fog": 0.0, "rural": true, "sky": ["#4a9aff", "#ffe8c0", 0.3]},
 	# Keystone City: Central City's blue-collar twin across the river: brick
 	# warehouses, smokestacks and steel.
-	{"facades": ["#6a4a3a", "#55504a", "#7a6248"], "glass": "#46505a", "min_h": 8.0, "max_h": 70.0, "towers": 0.15,
+	{"facades": ["#6a4a3a", "#55504a", "#7a6248"], "walls": [0, 3, 0], "glass": "#46505a", "min_h": 8.0, "max_h": 70.0, "towers": 0.15,
 		"lights": 0.85, "trees": true, "fog": 0.0, "sky": ["#8aa0b8", "#e8d8c0", 0.4], "haze": 1.5},
 	# Metropolis: gleaming art-deco skyscrapers, the City of Tomorrow.
-	{"facades": ["#e2dccc", "#c8c0aa", "#b0b8c4"], "glass": "#6a9ac8", "min_h": 20.0, "max_h": 240.0, "towers": 0.6,
+	{"facades": ["#e2dccc", "#c8c0aa", "#b0b8c4"], "walls": [1, 1, 3], "glass": "#6a9ac8", "min_h": 20.0, "max_h": 240.0, "towers": 0.6,
 		"lights": 1.1, "trees": true, "fog": 0.0, "sky": ["#3a8aff", "#fff0d0", 0.3]},
 	# Blue Valley: Stargirl's small Nebraska town: houses, lawns and a high school.
-	{"facades": ["#e8e0cc", "#b8c8d0", "#c89a6a"], "glass": "#5a6a78", "min_h": 5.0, "max_h": 14.0, "towers": 0.0,
+	{"facades": ["#e8e0cc", "#b8c8d0", "#c89a6a"], "walls": [0, 1, 0], "glass": "#5a6a78", "min_h": 5.0, "max_h": 14.0, "towers": 0.0,
 		"lights": 0.9, "trees": true, "fog": 0.0, "sky": ["#5aa0ff", "#ffe0b0", 0.3]},
 ]
 
@@ -104,8 +104,6 @@ var lit_mats: Array[ShaderMaterial] = []
 var _instances: Dictionary = {}
 var _body: StaticBody3D
 var _lamp_mat: StandardMaterial3D
-var _window_albedo: ImageTexture
-var _window_emission: ImageTexture
 
 
 func generate(p_seed := 1987, p_spec: Dictionary = {}) -> void:
@@ -119,7 +117,6 @@ func generate(p_seed := 1987, p_spec: Dictionary = {}) -> void:
 	_body.collision_layer = Game.LAYER_WORLD
 	_body.collision_mask = 0
 	add_child(_body)
-	_make_textures()
 	_make_materials()
 	match kind:
 		"western":
@@ -370,6 +367,7 @@ func lamps_near(p: Vector3) -> PackedVector3Array:
 ## 0 = full daylight, 1 = deep night. Lights windows and streetlamps.
 func set_night(f: float) -> void:
 	night = f
+	Facades.set_night(f * float(spec.get("lit", 1.0)))
 	var lit := float(spec.get("lit", 1.0))
 	for m in lit_mats:
 		m.set_shader_parameter("night", f * lit * float(m.get_meta("lights", 1.0)))
@@ -381,77 +379,33 @@ func set_night(f: float) -> void:
 
 # --- Materials --------------------------------------------------------------
 
-static var _tex_cache: Dictionary = {}
+static var _wall_tex := {}
 
 
-func _make_textures() -> void:
-	# One texture covers 32 m x 32 m of facade: 8 x 8 windows, 4 m apart.
-	# Each window has a frame, two panes of glass with a sky reflection, and
-	# a sill; floors are banded and the wall has a little grain to it.
-	var neon: bool = spec.get("neon", false)
-	if _tex_cache.has(neon):
-		_window_albedo = _tex_cache[neon][0]
-		_window_emission = _tex_cache[neon][1]
-		return
-	var size := 512
-	var cell := size / 8
-	var albedo := Image.create(size, size, false, Image.FORMAT_RGB8)
-	var emission := Image.create(size, size, false, Image.FORMAT_RGB8)
-	emission.fill(Color.BLACK)
-	var r := RandomNumberGenerator.new()
-	r.seed = 42
-	# Wall grain and faint courses of brick or stone.
-	for y in size:
-		var course := 0.97 if y % 8 == 0 else 1.0
-		for x in size:
-			var g := 0.9 + r.randf() * 0.06
-			albedo.set_pixel(x, y, Color(g, g, g) * course)
-	for wy in 8:
-		# Floor band
-		albedo.fill_rect(Rect2i(0, wy * cell, size, 3), Color(0.78, 0.78, 0.78))
-		for wx in 8:
-			var fr := Rect2i(wx * cell + 9, wy * cell + 12, cell - 18, cell - 26)
-			albedo.fill_rect(fr, Color(0.72, 0.72, 0.74))
-			var glass := Rect2i(fr.position.x + 3, fr.position.y + 3, fr.size.x - 6, fr.size.y - 6)
-			for gy in glass.size.y:
-				var t := float(gy) / glass.size.y
-				var base := Color(0.3, 0.36, 0.44).lerp(Color(0.1, 0.12, 0.15), t)
-				for gx in glass.size.x:
-					var streak := 1.0 if absi((gx - gy) - 6) < 3 else 0.0
-					albedo.set_pixel(glass.position.x + gx, glass.position.y + gy, base.lerp(Color(0.55, 0.62, 0.7), streak * 0.35))
-			# Mullion and transom
-			albedo.fill_rect(Rect2i(glass.position.x + glass.size.x / 2 - 1, glass.position.y, 2, glass.size.y), Color(0.7, 0.7, 0.72))
-			albedo.fill_rect(Rect2i(glass.position.x, glass.position.y + glass.size.y / 3, glass.size.x, 2), Color(0.7, 0.7, 0.72))
-			# Sill
-			albedo.fill_rect(Rect2i(fr.position.x - 3, fr.position.y + fr.size.y, fr.size.x + 6, 4), Color(0.84, 0.84, 0.82))
-			if r.randf() < 0.42:
-				var warm := Color(1.0, 0.82, 0.5).lerp(Color(0.75, 0.88, 1.0), r.randf() * 0.5)
-				if neon:
-					warm = [Color("#3affff"), Color("#ff4fd8"), Color("#9a6aff")][r.randi() % 3]
-				var e := warm * r.randf_range(0.55, 1.0)
-				emission.fill_rect(glass, e)
-				if r.randf() < 0.4:
-					# Blinds half down
-					for k in range(0, glass.size.y / 2, 3):
-						emission.fill_rect(Rect2i(glass.position.x, glass.position.y + k, glass.size.x, 1), e * 0.35)
-				emission.fill_rect(Rect2i(glass.position.x + glass.size.x / 2 - 1, glass.position.y, 2, glass.size.y), Color.BLACK)
-	albedo.generate_mipmaps()
-	emission.generate_mipmaps()
-	_window_albedo = ImageTexture.create_from_image(albedo)
-	_window_emission = ImageTexture.create_from_image(emission)
-	_tex_cache[neon] = [_window_albedo, _window_emission]
+## A kit texture with mipmaps, so far-off walls don't shimmer.
+static func wall_texture(file: String) -> Texture2D:
+	if not _wall_tex.has(file):
+		var img: Image = (load(Facades.DIR + file) as Texture2D).get_image()
+		if img.is_compressed():
+			img.decompress()
+		img.generate_mipmaps()
+		_wall_tex[file] = ImageTexture.create_from_image(img)
+	return _wall_tex[file]
 
 
-func _facade(color: Color, roughness := 0.8, metallic := 0.0, lights := 1.0) -> ShaderMaterial:
+## Walls for a building. Style: 0 brick, 1 stone piers, 2 curtain wall, 3 ribbon windows.
+func _facade(color: Color, roughness := 0.8, metallic := 0.0, lights := 1.0, style := 0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = FACADE_SHADER
 	m.set_shader_parameter("tint", _tint(color))
-	m.set_shader_parameter("facade", _window_albedo)
-	m.set_shader_parameter("lights", _window_emission)
-	m.set_shader_parameter("tile", 32.0)
+	m.set_shader_parameter("style", style)
+	m.set_shader_parameter("brick", wall_texture("T_RedBrick_BaseColor.png"))
+	m.set_shader_parameter("stone", wall_texture("T_Concrete_BaseColor.jpg"))
+	m.set_shader_parameter("neon", 1.0 if spec.get("neon", false) else 0.0)
 	m.set_shader_parameter("roughness_value", roughness)
 	m.set_shader_parameter("metallic_value", metallic)
 	m.set_meta("lights", lights)
+	m.set_meta("style", style)
 	lit_mats.append(m)
 	return m
 
@@ -491,9 +445,9 @@ func _make_materials() -> void:
 	for st in STYLES:
 		var row := []
 		for c in st["facades"]:
-			row.append(_facade(Color(str(c)), 0.8, 0.0, float(st["lights"])))
+			row.append(_facade(Color(str(c)), 0.8, 0.0, float(st["lights"]), int(st["walls"][row.size()])))
 		facade_mats.append(row)
-		_glass_mats.append(_facade(Color(str(st["glass"])), 0.25, 0.6, float(st["lights"])))
+		_glass_mats.append(_facade(Color(str(st["glass"])), 0.25, 0.6, float(st["lights"]), 2))
 	for c in ["#5a3a2c", "#4a443c", "#3a3430"]:
 		_glades_mats.append(_facade(Color(c), 0.9, 0.0, 0.45))
 	_roof_mat = _plain(Color("#3b3d40"))
@@ -643,7 +597,7 @@ func _add_building(rect: Rect2, height: float, m: Material) -> void:
 	var c := rect.get_center()
 	add_box(Vector3(c.x, height * 0.5, c.y), Vector3(rect.size.x, height, rect.size.y), m)
 	add_box(Vector3(c.x, height + 0.3, c.y), Vector3(rect.size.x + 0.6, 0.6, rect.size.y + 0.6), _roof_mat, true)
-	_note_building(rect, height)
+	_note_building(rect, height, {"walls": int(m.get_meta("style", 0))})
 	_building_details(rect, height, m)
 
 
