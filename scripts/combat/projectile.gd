@@ -58,7 +58,7 @@ func _mesh(key: String, builder: Callable) -> Mesh:
 		var glow := MeshBuilder.new()
 		builder.call(mb, glow)
 		var mesh := ArrayMesh.new()
-		for pair in [[mb, "metal"], [glow, "glow"]]:
+		for pair in [[mb, "gear"], [glow, "glow"]]:
 			var b: MeshBuilder = pair[0]
 			if b.is_empty():
 				continue

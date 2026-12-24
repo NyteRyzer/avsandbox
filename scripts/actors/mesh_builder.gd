@@ -287,7 +287,7 @@ func commit(material_kind := "skin", detailed := false) -> ArrayMesh:
 ## Character materials: the same kinds as `material`, but with procedural
 ## micro-detail chosen per vertex by its surface tag (glow stays unshaded).
 static func detail_material(kind: String) -> Material:
-	if kind == "glow":
+	if kind in ["glow", "gear"]:
 		return material(kind)
 	if _detail_materials.has(kind):
 		return _detail_materials[kind]
@@ -316,6 +316,11 @@ static func detail_material(kind: String) -> Material:
 static func material(kind: String) -> Material:
 	if _materials.has(kind):
 		return _materials[kind]
+	if kind == "gear":
+		var g := ShaderMaterial.new()
+		g.shader = load("res://shaders/gear.gdshader")
+		_materials[kind] = g
+		return g
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true

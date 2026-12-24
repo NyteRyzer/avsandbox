@@ -56,5 +56,6 @@ static func apply(c: Dictionary, variant: String) -> Dictionary:
 			var look: Dictionary = d["look"]
 			for k in v[2]:
 				look[k] = v[2][k]
+			look["altered"] = true
 			return d
 	return c

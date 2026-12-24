@@ -2472,6 +2472,15 @@ func test_rig_body() -> void:
 	for c in Game.roster:
 		for clip in c["look"].get("clips", {}).values():
 			check(RigBody.library().has_animation(clip), "%s has their clip %s" % [c["alias"], clip])
+	# A pose held for a long time must not wind up (the spine once folded over).
+	var brute := CharacterModel.new()
+	add_child(brute)
+	brute.build({"build": "bulky", "suit": "#334455", "idle": "heavy", "outfit": {"wear": {"shirt": ["#334455"], "trousers": ["#222222"], "boots": ["#1a1a1a"]}}, "rig": "male"}, "test_brute")
+	for step in 200:
+		brute.animate(0.05, 0.0, true, false, 0.0, false)
+	check(brute.rig.bone_point(6).y > 1.35, "a hunched idle stays upright (head at %.2f)" % brute.rig.bone_point(6).y)
+	check(brute.hand_point(-1.0).distance_to(brute.rig.bone_point(11)) < 0.05, "hand points follow the bones")
+	brute.queue_free()
 	for piece in RigBody.CLOTHES:
 		for sex in ["male", "female"]:
 			var cut: Mesh = load("res://models/clothes/%s_%s.res" % [piece, sex])

@@ -54,6 +54,7 @@ var _stretch := 1.0
 var _pose: Dictionary = {}
 ## Batwoman-style cape glide: body level, arms out, cape spread like wings.
 var gliding := false
+var _grounded := true
 
 
 static func mat(color: Color, emission := 0.0, unshaded := false, alpha := 1.0) -> StandardMaterial3D:
@@ -229,6 +230,8 @@ func _normalize() -> void:
 	build_type = str(look.get("build", ""))
 	if build_type == "":
 		build_type = "gorilla" if _has("gorilla") else ("armored" if _has("armor") else "male")
+	if look.has("rig") and build_type == "gorilla":
+		build_type = "bulky"      # the rigged body scales instead
 	if look.get("no_belt", false):
 		extras.append("no_belt")
 	if not look.has("hair_style"):
@@ -238,7 +241,8 @@ func _normalize() -> void:
 # --- Build --------------------------------------------------------------------
 
 func build(look_def: Dictionary, char_id := "") -> void:
-	look = look_def.duplicate(true)
+	# Street characters wear the modelled wardrobe; the named roster keeps its own models.
+	look = (look_def if Game.by_id.has(char_id) else Wardrobe.fit(look_def)).duplicate(true)
 	custom = null
 	_custom_anim = null
 	_normalize()
@@ -276,6 +280,7 @@ func build(look_def: Dictionary, char_id := "") -> void:
 	if look.has("rig"):
 		# A rigged body: the pivots above stay, unseen, for hands and hit points.
 		_attach_rig()
+		_rig_props()
 	else:
 		_build_pelvis()
 		_build_torso()
@@ -329,8 +334,58 @@ func _attach_rig() -> void:
 	add_child(holder)
 	holder.add_child(rig)
 	rig.build(look)
+	var girth := float(look.get("girth", 1.0))
+	holder.scale = Vector3(girth, lerpf(1.0, girth, 0.3), girth)
 	for n in rig.find_children("*", "MeshInstance3D", true, false):
 		meshes.append(n)
+
+
+## Weapons, wings and headgear on a rigged body: the builders for the jointed
+## body run on nodes that ride the skeleton's bones.
+func _rig_props() -> void:
+	var gear: Dictionary = look.get("gear", {})
+	var props := Wardrobe.props(look)
+	var back := str(look.get("back", ""))
+	var eye := 1.6986 if look["rig"] == "male" else 1.656
+	if gear.is_empty() and props.is_empty() and back == "" and not look.has("gear"):
+		_rig_eyes(eye)
+		return
+	var keep := [hand_l, hand_r, el_l, el_r, head, spine, extras, build_type]
+	var turn := Basis(Vector3.UP, PI)
+	if not gear.is_empty():
+		var wrist := 0.706 if look["rig"] == "male" else 0.64
+		var y := rig.skeleton.get_bone_global_rest(10).origin
+		var left := Basis(Vector3(0, -1, 0), Vector3(-1, 0, 0), Vector3(0, 0, -1))
+		var right := Basis(Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1))
+		hand_l = rig.attach(10, Transform3D(left, Vector3(wrist + 0.045, y.y - 0.02, y.z + 0.015)))
+		hand_r = rig.attach(34, Transform3D(right, Vector3(-wrist - 0.045, y.y - 0.02, y.z + 0.015)))
+		el_l = rig.attach(9, Transform3D(left, rig.skeleton.get_bone_global_rest(9).origin))
+		el_r = rig.attach(33, Transform3D(right, rig.skeleton.get_bone_global_rest(33).origin))
+		for slot in gear:
+			if not str(gear[slot]) in ["gauntlet", "t_gauntlet", "ring", "shield", "heavy_claws"]:
+				rig.grip["l" if str(slot).begins_with("left") else "r"] = true
+		_build_gear()
+	extras = props
+	if not props.is_empty():
+		head = rig.attach(6, Transform3D(turn, Vector3(0, eye - 0.03, -0.018)))
+		_build_headgear(1.08)
+	if back != "" or props.any(func(e) -> bool: return e in ["wings", "chair", "backpack"]):
+		spine = rig.attach(4, Transform3D(turn, Vector3(0, 0.98, -0.05)))
+		build_type = "male"
+		_build_costume_extras()
+	_commit()
+	hand_l = keep[0]; hand_r = keep[1]; el_l = keep[2]; el_r = keep[3]
+	head = keep[4]; spine = keep[5]; extras = keep[6]; build_type = keep[7]
+	_rig_eyes(eye)
+
+
+func _rig_eyes(eye: float) -> void:
+	for side in [-1.0, 1.0]:
+		eye_points.append(rig.attach(6, Transform3D(Basis(), Vector3(side * 0.033, eye, 0.085))))
+
+
+func stretch_now() -> float:
+	return el_r.scale.y
 
 
 static func custom_path(id: String) -> String:
@@ -1061,7 +1116,7 @@ func _build_headgear(k: float) -> void:
 			_mb(head, "metal").box(Vector3(side * 0.112 * k, -0.02 * k, 0.0), Vector3(0.01, 0.1, 0.06) * k, Transform3D(), gold.darkened(0.2))
 	if _has("bat_ears"):
 		for side in [-1.0, 1.0]:
-			hb.tube(Vector3(side * 0.05 * k, 0.11 * k, 0.01), Vector3(side * 0.062 * k, 0.2 * k, 0.012), 0.016 * k, 0.0, Transform3D(), suit, 6)
+			hb.tube(Vector3(side * 0.05 * k, 0.11 * k, 0.01), Vector3(side * 0.064 * k, 0.21 * k, 0.0), 0.024 * k, 0.0, Transform3D(), suit, 6)
 	if _has("hood"):
 		var hood_col := suit.darkened(0.12)
 		# Lower drape is open at the face; the crown closes over the brow.
@@ -1147,9 +1202,7 @@ func _build_headgear(k: float) -> void:
 		hb.box(Vector3(0, 0.04 * k, -0.096 * k), Vector3(0.14, 0.026, 0.012) * k, Transform3D(), Color("#101010"))
 		hb.box(Vector3(0, -0.005 * k, -0.1 * k), Vector3(0.03, 0.07, 0.012) * k, Transform3D(), Color("#101010"))
 	if _has("flame_head"):
-		_mb(head, "glow").loft([{"y": 0.05 * k, "rx": 0.1 * k, "rz": 0.11 * k}, {"y": 0.16 * k, "rx": 0.09 * k, "rz": 0.1 * k},
-			{"y": 0.26 * k, "rx": 0.05 * k, "rz": 0.06 * k}, {"y": 0.34 * k, "rx": 0.002, "rz": 0.002}], Transform3D(),
-			func(t: float, _th: float, _r: Dictionary) -> Color: return Color("#ffe060").lerp(Color("#ff5a10"), t), 14)
+		Flame.crown(head, Color(str(look.get("flame", "#ff7a18"))), k)
 	if _has("glow_head"):
 		_mb(head, "glow").ellipsoid(Vector3(0, 0.1 * k, 0.01), Vector3(0.07, 0.05, 0.08) * k, Transform3D(), Color("#b49aff"), 12, 6)
 
@@ -1394,10 +1447,10 @@ func _build_costume_extras() -> void:
 		], Transform3D(), plate.darkened(0.15), 18, false, false, 0.5)
 	if _has("quiver") or look.get("back", "") == "quiver":
 		var q := Transform3D(Basis(Vector3.BACK, -0.35), Vector3(0.07, L * 0.62, cz + 0.06))
-		Gear.quiver(_mb(spine, "gloss"), q, Color("#3a2a1a"))
+		Gear.quiver(_mb(spine, "gear"), q, Color("#3a2a1a"))
 	if look.get("back", "") == "katana":
 		var k := Transform3D(Basis(Vector3.BACK, 0.6) * Basis(Vector3.RIGHT, PI * 0.5), Vector3(-0.02, L * 0.6, cz + 0.05))
-		Gear.blade(_mb(spine, "metal"), k, 0.9, 0.026, Gear.STEEL, Gear.DARK, Color("#c07a20"), false)
+		Gear.blade(_mb(spine, "gear"), k, 0.9, 0.017, Gear.STEEL, Gear.CORD, Gear.BRASS, true, true)
 	if look.get("back", "") == "tank":
 		var t := Transform3D(Basis(), Vector3(0, L * 0.55, cz + 0.08))
 		_mb(spine, "metal").loft([{"y": -0.2, "rx": 0.07, "rz": 0.07}, {"y": 0.22, "rx": 0.07, "rz": 0.07}], t, Color("#7a6a50"), 12)
@@ -1428,16 +1481,12 @@ func _build_costume_extras() -> void:
 			{"y": 0.0, "rx": w * 1.15, "rz": 0.07},
 		], Transform3D(), col_fn, 16, false, false, 0.55)
 	if _has("wings"):
+		var tones: Array = look.get("wing_colors", ["#8a5c2c", "#2e1c10"])
 		for side in [-1.0, 1.0]:
-			var wpiv := _pivot(spine, Vector3(side * 0.08, L - 0.05, cz + 0.05), "Wing")
-			var wb := _mb(wpiv, "metal")
-			for f in 7:
-				var a := deg_to_rad(10.0 + f * 11.0)
-				var length := 0.95 - f * 0.08
-				var feather := PackedVector2Array([Vector2(0, -0.04), Vector2(length, -0.02), Vector2(length + 0.06, 0.02), Vector2(0, 0.05)])
-				var xf := Transform3D(Basis(Vector3.BACK, side * a - PI * 0.5 * (1.0 - side) * 0.0) * Basis.from_scale(Vector3(side, 1, 1)), Vector3.ZERO)
-				wb.prism(feather, 0.012, xf, Color("#b08a3a").lerp(Color("#6a4a2a"), f / 7.0))
-			wings.append(wpiv)
+			var w := Feathers.wing(spine, side, Color(str(tones[0])), Color(str(tones[1])), float(look.get("wing_metal", 0.0)))
+			w.position = Vector3(side * 0.07, L - 0.1, 0.16)
+			w.scale = Vector3.ONE * float(look.get("wing_size", 1.15))
+			wings.append(w)
 	if _has("chair"):
 		var cb := _mb(hips, "metal")
 		cb.box(Vector3(0, -0.12, 0.05), Vector3(0.55, 0.1, 0.55), Transform3D(), Color("#2a2a30"))
@@ -1470,10 +1519,16 @@ func _build_gear() -> void:
 			"right_arm":
 				pivot = el_r
 				xf = Transform3D(Basis(), Vector3(0, -D["fore"] * 0.45, 0))
-		Gear.build(kind, _mb(pivot, "metal"), _mb(pivot, "glow"), xf, look)
+		if kind in ["pistol", "pistol_big"]:
+			# The real gun models: barrel along the forearm, sights up.
+			var gun := Kit.prop("Gun_Pistol" if kind == "pistol" else "Gun_Revolver")
+			gun.transform = Transform3D(Basis(Vector3(0, 1, 0), Vector3(0, 0, -1), Vector3(-1, 0, 0)).scaled(Vector3.ONE * 0.62), Vector3(0, -0.03, -0.045))
+			pivot.add_child(gun)
+		else:
+			Gear.build(kind, _mb(pivot, "gear"), _mb(pivot, "glow"), xf, look)
 		if kind in ["pistol", "pistol_big", "cold_gun", "heat_gun"] and muzzle == null:
-			var reach := {"pistol": 0.15, "pistol_big": 0.2, "cold_gun": 0.39, "heat_gun": 0.45}
-			muzzle = _pivot(pivot, Vector3(0, -0.045 - float(reach[kind]), -0.025), "Muzzle")
+			var reach := {"pistol": 0.22, "pistol_big": 0.27, "cold_gun": 0.39, "heat_gun": 0.45}
+			muzzle = _pivot(pivot, Vector3(0, -0.045 - float(reach[kind]), -0.05), "Muzzle")
 		if kind == "cosmic_staff":
 			muzzle = _pivot(pivot, Vector3(0, -0.045 - 1.17, 0), "Muzzle")
 		if kind == "weather_wand":
@@ -1483,6 +1538,8 @@ func _build_gear() -> void:
 # --- Points used by combat ----------------------------------------------------
 
 func hand_point(side: float) -> Vector3:
+	if rig:
+		return rig.bone_point(11 if side < 0 else 35)
 	var h := hand_l if side < 0 else hand_r
 	return h.global_transform * Vector3(0, -0.05, 0)
 
@@ -1564,9 +1621,10 @@ static func pose_step(distance: float) -> float:
 var _owed := 0.0
 
 func animate(delta: float, hspeed: float, grounded: bool, flying: bool, vspeed: float, dead: bool) -> void:
+	_grounded = grounded
 	_owed += delta
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
-	if rig and cam and _owed < pose_step(cam.global_position.distance_to(global_position)):
+	if rig and custom == null and cam and _owed < pose_step(cam.global_position.distance_to(global_position)):
 		return
 	delta = _owed
 	_owed = 0.0
@@ -1592,10 +1650,11 @@ func animate(delta: float, hspeed: float, grounded: bool, flying: bool, vspeed: 
 		p["spine_x"] = p.get("spine_x", 0.0) + _recoil * 0.45
 		p["head_x"] = p.get("head_x", 0.0) + _recoil * 0.3
 	_apply_pose(p, delta, dead)
-	if rig:
+	if rig and custom == null:
 		rig.animate(delta, {"speed": hspeed, "grounded": grounded, "flying": flying or gliding, "dead": dead,
 			"action": _action, "step": _action_step, "length": _action_len, "fresh": _fresh,
-			"hit": _recoil > 0.5})
+			"hit": _recoil > 0.5, "model": self, "idle": _anim("idle", "relaxed") if look.has("anim") else "",
+			"sprint": look.get("anim", {}).get("sprint", ""), "run": look.get("anim", {}).get("run", "")})
 		_fresh = false
 	if custom:
 		_animate_custom(hspeed, grounded, flying, dead)
@@ -2197,9 +2256,17 @@ func _apply_pose(p: Dictionary, delta: float, dead: bool) -> void:
 			cape.scale = cape.scale.lerp(Vector3.ONE, slow)
 	for i in wings.size():
 		var side := -1.0 if i == 0 else 1.0
-		var flap := sin(_breath * 7.0) * 0.4 if p.has("pitch") and absf(p["pitch"]) > 0.0 else 0.0
-		wings[i].rotation.z = lerpf(wings[i].rotation.z, side * (0.25 + flap), slow)
-		wings[i].rotation.y = side * -0.35
+		var aloft: bool = p.has("pitch") or not _grounded
+		# The hand follows the arm a beat later, like a real wing beat.
+		var beat := sin(_breath * 6.0) if aloft else sin(_breath * 0.9) * 0.05
+		var late := sin(_breath * 6.0 - 0.9) if aloft else 0.0
+		var glide := clampf(absf(p.get("pitch", 0.0)) / 1.2, 0.0, 1.0)     # level flight soars more than it flaps
+		var power := lerpf(1.0, 0.35, glide) if aloft else 1.0
+		var want := Vector3(-0.1, side * -0.2, side * (0.12 + beat * 0.5 * power)) if aloft else Vector3(0.12, side * -0.95, side * (0.5 + beat))
+		wings[i].rotation = wings[i].rotation.lerp(want, slow)
+		var outer: Node3D = wings[i].get_node_or_null("Outer")
+		if outer:
+			outer.rotation.z = lerpf(outer.rotation.z, side * (late * 0.55 * power - 0.05) if aloft else side * -1.25, slow)
 
 
 func _pose_lerp(n: Node3D, prop: String, target: float, k: float) -> void:

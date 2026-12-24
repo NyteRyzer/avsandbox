@@ -906,20 +906,542 @@ func _cape() -> Cloth:
 	return sew(c, [], 0.006)
 
 
+## Height of the eyes.
+func eye() -> float:
+	return 1.6986 if sex == "male" else 1.656
+
+
+## Eye holes: > 0 outside them.
+func _eyes(p: Vector3, w := 0.023, h := 0.0125) -> float:
+	return (Vector2((absf(p.x) - 0.033) / w, (p.y - eye() - (absf(p.x) - 0.033) * 0.12) / h).length() - 1.0) * 0.012 if p.z > 0.0 else 1.0
+
+
 func _mask() -> Cloth:
-	var y: float = m["neck_y"] + 0.198
+	var y := eye()
 	var c := shell(func(p: Vector3) -> float: return minf(0.06 - absf(p.y - y), p.z + 0.02), 0.0045, 2, {"coarse": true})
-	c.cut(func(p: Vector3) -> float: return minf(0.027 + 0.012 * smoothstep(0.03, 0.075, absf(p.x)) - absf(p.y - y - absf(p.x) * 0.14), p.z + 0.005))
-	c.cut(func(p: Vector3) -> float: return (Vector2((absf(p.x) - 0.033) / 0.021, (p.y - y) / 0.0125).length() - 1.0) * 0.012)
+	c.cut(func(p: Vector3) -> float: return minf(0.025 + 0.012 * smoothstep(0.03, 0.075, absf(p.x)) - absf(p.y - y - absf(p.x) * 0.1), p.z + 0.005))
+	c.cut(_eyes)
 	return sew(c, [], 0.003)
 
 
+# --- Headwear -----------------------------------------------------------------
+
+## The skull and neck, smoothed over the ears. `low` = how far below the collar.
+func _skull(ease_m: float, relax: int, low := 0.03, coarse := true) -> Cloth:
+	var base: float = m["neck_y"] - low
+	var c := shell(func(p: Vector3) -> float: return minf(p.y - base + 0.04, 0.16 - absf(p.x)), ease_m, relax, {"coarse": coarse})
+	c.cut(func(p: Vector3) -> float: return p.y - base)
+	c.cut(func(p: Vector3) -> float: return 0.118 - Vector2(p.x, p.z + 0.03).length() if p.y < m["neck_y"] + 0.05 else 1.0)
+	return c
+
+
+## A speedster's or bat's cowl: open at the mouth and chin, strap underneath.
+func _cowl() -> Cloth:
+	var c := _skull(0.0065, 9)
+	var y := eye()
+	c.cut(func(p: Vector3) -> float: return -_box_gap(p, y))
+	c.cut(func(p: Vector3) -> float: return _eyes(p, 0.024, 0.0135))
+	var x := [patch(c, [func(p: Vector3) -> float: return minf(0.007 - absf(_box_gap(p, y) + 0.007), p.z - 0.01)], 0.0025, 0),
+		# a brow ridge
+		patch(c, [func(p: Vector3) -> float: return minf(0.007 - absf(p.y - y - 0.021 - absf(p.x) * 0.22), minf(p.z - 0.03, 0.062 - absf(p.x)))], 0.004, 0)]
+	return sew(c, x, 0.005)
+
+
+## > 0 inside the opening for nose tip, mouth and chin.
+func _box_gap(p: Vector3, y: float) -> float:
+	if p.z < 0.005:
+		return -0.05
+	var top := y - 0.034 - 0.02 * smoothstep(0.015, 0.045, absf(p.x))
+	return minf(minf(top - p.y, p.y - (y - 0.122)), 0.05 - absf(p.x) + 0.12 * (p.y - y + 0.06))
+
+
+## Covers the whole face, with only eye holes.
+func _fullmask() -> Cloth:
+	var c := _skull(0.0075, 11)
+	c.cut(func(p: Vector3) -> float: return _eyes(p, 0.024, 0.012))
+	var y := eye()
+	var x := [patch(c, [func(p: Vector3) -> float: return 0.003 - absf(p.x) if p.y > y + 0.03 or p.z < 0.0 else -1.0], 0.003, 1),
+		patch(c, [func(p: Vector3) -> float: return minf(0.005 - absf(p.y - y + 0.05 + absf(p.x) * 0.35), p.z)], 0.003, 1)]
+	return sew(c, x, 0.005)
+
+
+## One half of the full mask in another colour (worn with "fullmask").
+func _halfmask() -> Cloth:
+	var c := _skull(0.0098, 11)
+	c.cut(func(p: Vector3) -> float: return p.x)
+	c.cut(func(p: Vector3) -> float: return _eyes(p, 0.024, 0.012))
+	return sew(c, [], 0.003)
+
+
+## A hard helmet with a dark visor band and raised jaw guards.
+func _helmet() -> Cloth:
+	var c := _skull(0.021, 26, 0.01)
+	var y := eye()
+	var x := [patch(c, [func(p: Vector3) -> float: return minf(0.02 + 0.006 * smoothstep(0.0, 0.08, absf(p.x)) - absf(p.y - y), p.z + 0.01)], 0.004, 1),
+		patch(c, [func(p: Vector3) -> float: return minf(0.011 - absf(p.x), p.y - y - 0.03)], 0.007, 0)]
+	for s in [-1.0, 1.0]:
+		x.append(patch(c, [func(p: Vector3) -> float: return minf(minf(p.x * s - 0.022, y - 0.032 - p.y), minf(p.y - y + 0.115, p.z + 0.02))], 0.007, 0))
+		x.append(stud(c, 0.108 * s, y - 0.005, Vector3(0.03, 0.03, 0.01), 2, 12))
+	return sew(c, x, 0.008)
+
+
+## Glowing or dark lenses that sit right over the eyes.
+func _lenses() -> Cloth:
+	var y := eye()
+	var c := shell(func(p: Vector3) -> float: return minf(0.05 - absf(p.y - y), p.z), 0.006, 6, {"coarse": true})
+	var o := Cloth.new()
+	for s in [-1.0, 1.0]:
+		o.append(patch(c, [func(p: Vector3) -> float: return -_eyes(p, 0.025, 0.0135), func(p: Vector3) -> float: return p.x * s], 0.0, 1))
+	return o
+
+
+func _goggles() -> Cloth:
+	var y := eye()
+	var c := _skull(0.012, 16)
+	c.cut(func(p: Vector3) -> float: return 0.012 - absf(p.y - y - 0.004))
+	c.cut(func(p: Vector3) -> float: return absf(p.x) - 0.045 if p.z > 0.0 else 1.0)
+	var full := _skull(0.008, 16)
+	var x := []
+	for s in [-1.0, 1.0]:
+		x.append(stud(full, 0.034 * s, y, Vector3(0.056, 0.047, 0.02), 2, 14))
+		x.append(stud(full, 0.034 * s, y, Vector3(0.043, 0.035, 0.0225), 1, 14))
+	x.append(patch(full, [func(p: Vector3) -> float: return minf(0.005 - absf(p.y - y - 0.005), minf(0.02 - absf(p.x), p.z))], 0.012, 2))
+	return sew(c, x, 0.006)
+
+
+func _shades() -> Cloth:
+	var y := eye()
+	var full := _skull(0.009, 14)
+	var c := full.copy()
+	c.cut(func(p: Vector3) -> float: return minf(0.0025 - absf(p.y - y - 0.006), p.z + 0.02))
+	var x := []
+	for s in [-1.0, 1.0]:
+		x.append(stud(full, 0.033 * s, y - 0.002, Vector3(0.042, 0.03, 0.006), 1, 4))
+	return sew(c, x, 0.003)
+
+
+## A raised hood that falls onto the shoulders.
+func _hood() -> Cloth:
+	var y := eye()
+	var ny: float = m["neck_y"]
+	var c := shell(func(p: Vector3) -> float: return minf(p.y - ny + 0.16, 0.24 - absf(p.x)), 0.03, 26)
+	for i in c.p.size():
+		var q := c.p[i]
+		# Hangs as a tube past the neck rather than pinching in.
+		var d := Vector2(q.x, q.z + 0.025)
+		var want := lerpf(0.15, 0.108, smoothstep(ny - 0.03, ny + 0.1, q.y)) * smoothstep(ny - 0.1, ny - 0.02, q.y)
+		if d.length() < want and q.y < y + 0.02:
+			d = d.normalized() * want
+			q.x = d.x
+			q.z = d.y - 0.025
+		# The brim reaches forward over the brow, the back falls to a soft point.
+		q.z += 0.034 * smoothstep(0.0, 0.09, q.z) * smoothstep(ny - 0.02, y, q.y)
+		q.z -= 0.035 * smoothstep(-0.06, -0.14, q.z) * smoothstep(ny + 0.05, y + 0.02, q.y)
+		q.y += 0.014 * smoothstep(y + 0.05, y + 0.12, q.y)
+		c.p[i] = q
+	c.normals()
+	c.r = c.p.duplicate()
+	c.cut(func(p: Vector3) -> float: return (Vector2(p.x / 0.074, (p.y - y + 0.028) / 0.108).length() - 1.0) * 0.08 if p.z > 0.0 else 1.0)
+	c.cut(func(p: Vector3) -> float: return 0.02 + absf(p.x) - 0.1 * (ny + 0.03 - p.y) if p.z > 0.0 and p.y < ny + 0.03 else 1.0)
+	c.cut(func(p: Vector3) -> float: return p.y - (ny - 0.085 - 0.03 * smoothstep(0.0, -0.1, p.z) + 0.06 * smoothstep(0.1, 0.2, absf(p.x))))
+	for i in c.p.size():
+		c.p[i] += c.n[i] * 0.0022 * sin(c.r[i].y * 120.0 + absf(c.r[i].x) * 60.0) * smoothstep(y - 0.03, ny, c.r[i].y)
+	c.normals()
+	return sew(c, [patch(c, [func(p: Vector3) -> float: return 0.012 - (Vector2(p.x / 0.074, (p.y - y + 0.028) / 0.108).length() - 1.0) * 0.08 if p.z > 0.0 else -1.0], 0.003, 1)], 0.012)
+
+
+# --- Hair ---------------------------------------------------------------------
+
+func _hair_weights(p: Vector3) -> Dictionary:
+	var ny: float = m["neck_y"]
+	var head := smoothstep(ny - 0.02, ny + 0.1, p.y)
+	return {6: head, 5: (1.0 - head) * 0.4, 4: (1.0 - head) * 0.6}
+
+
+## Long hair down the back, worn with a cropped front.
+func _mane() -> Cloth:
+	var y := eye()
+	var ny: float = m["neck_y"]
+	var all := Cloth.new()
+	for layer in 3:
+		var rows := []
+		var k := layer / 2.0
+		for j in 22:
+			var v := j / 21.0
+			var row := []
+			var h := lerpf(y + 0.075 - 0.03 * k, ny - 0.2 - 0.05 * k, v)
+			for i in 45:
+				var u := i / 22.0 - 1.0
+				var a := u * (1.75 - 0.35 * k - 0.2 * v)
+				var out := smoothstep(0.0, 0.25, v)
+				var r := Vector2(lerpf(0.06, 0.094, out) + 0.035 * smoothstep(0.45, 0.8, v), lerpf(0.09, 0.118, out) + 0.028 * smoothstep(0.4, 0.8, v))
+				var lock := 0.006 * sin(u * (17.0 + layer * 5.0) + v * 2.0 + layer) + 0.003 * sin(u * 43.0 + v * 5.0)
+				var q := Vector3(sin(a) * (r.x + lock + 0.007 * k), h - 0.03 * absf(u) - (0.035 * absf(sin(u * 11.0 + layer)) * smoothstep(0.7, 1.0, v)), -0.02 - cos(a) * (r.y + lock + 0.007 * k))
+				q.z -= 0.03 * smoothstep(0.55, 1.0, v)
+				row.append(q)
+			rows.append(row)
+		var c := rings(rows, _hair_weights, false)
+		c.measure()
+		c.hem(0.008)
+		all.append(c)
+	return all
+
+
+func _tail() -> Cloth:
+	var y := eye()
+	var all := Cloth.new()
+	for layer in 3:
+		var rows := []
+		for j in 18:
+			var v := j / 17.0
+			var mid := Vector3((layer - 1) * 0.012 * v, y + 0.055 - 0.36 * v * v - 0.03 * v, -0.115 - 0.13 * sin(minf(v * 2.2, 1.0) * PI * 0.5) + 0.05 * v)
+			var r := 0.017 + 0.03 * smoothstep(0.0, 0.3, v) - 0.044 * smoothstep(0.55, 1.0, v)
+			var row := []
+			for i in 14:
+				var a := TAU * i / 14.0
+				var l := 1.0 + 0.16 * sin(a * 4.0 + layer * 2.0 + v * 3.0)
+				row.append(mid + Vector3(cos(a) * r * l, 0, sin(a) * r * l * 0.8))
+			rows.append(row)
+		var c := rings(rows, _hair_weights, true)
+		all.append(c)
+	var band := []
+	for h in [0.012, 0.012, -0.012, -0.012]:
+		var row := []
+		var r: float = 0.022 if band.size() in [1, 2] else 0.012
+		for i in 14:
+			var a := TAU * i / 14.0
+			row.append(Vector3(cos(a) * r, y + 0.052 + h, -0.122 + sin(a) * r))
+		band.append(row)
+	all.append(rings(band, _hair_weights, true, 1))
+	return all
+
+
+# --- Leather, corsets, piping -------------------------------------------------
+
+## A fitted leather jacket, zipped up, with a standing collar and quilting.
+func _moto() -> Cloth:
+	var c := top(0.98, 0.017, 13, {"folds": 0.0022, "sleeve": [0.058, 0.047], "hem": 0.93, "neck": 0.08})
+	var ny: float = m["neck_y"]
+	var x := [collar(c, [[-0.004, -0.01], [-0.008, 0.03], [-0.004, 0.038], [0.004, 0.036], [0.006, 0.0]], 0.012, 1)]
+	x.append(patch(c, [func(p: Vector3) -> float: return minf(0.0045 - absf(p.x), p.z)], 0.004, 2))
+	x.append(patch(c, [func(p: Vector3) -> float: return minf(minf(0.02 - absf(p.x), absf(p.x) - 0.007), p.z)], 0.003, 1))
+	for s in [-1.0, 1.0]:
+		# yoke panel, slanted chest pocket and side panel
+		x.append(patch(c, [func(p: Vector3) -> float: return minf(minf(p.y - (ny - 0.12 + 0.18 * absf(p.x)), 0.26 - arm(p)), p.x * s - 0.03) if p.z > -0.03 else -1.0], 0.005, 1))
+		x.append(patch(c, [func(p: Vector3) -> float: return minf(minf(0.004 - absf(p.y - (ny - 0.2 - (p.x * s - 0.09) * 0.45)), 0.042 - absf(p.x * s - 0.095)), p.z)], 0.004, 2))
+		x.append(patch(c, [func(p: Vector3) -> float: return minf(p.x * s - 0.098 - 0.25 * maxf(0.0, p.y - 1.15), 1.33 - p.y) if arm(p) < 0.0 else -1.0], 0.003, 1))
+		# ribs of quilting on the upper arms
+		for k in 4:
+			x.append(patch(c, [func(p: Vector3) -> float: return minf(0.011 - absf(arm(p) - 0.28 - k * 0.055) * 0.48, p.x * s) if p.y > 1.42 or p.z > -0.04 else -1.0], 0.004, 0))
+	x.append(patch(c, [func(p: Vector3) -> float: return arm(p) - 0.9], 0.004, 1))
+	x.append(patch(c, [func(p: Vector3) -> float: return 0.965 - p.y], 0.004, 1))
+	return sew(c, x, 0.009)
+
+
+func _corset() -> Cloth:
+	var ny: float = m["neck_y"]
+	var w: float = m["waist_y"]
+	var line := func(p: Vector3) -> float: return ny - 0.155 - 0.045 * exp(-pow(p.x / 0.03, 2.0)) - 0.03 * smoothstep(0.09, 0.15, absf(p.x)) - p.y
+	var c := _over([line, func(p: Vector3) -> float: return p.y - w + 0.035 - 0.05 * absf(p.x) if arm(p) < 0.0 else -1.0], 0.009, 9)
+	var x := []
+	for s in [-1.0, 1.0]:
+		for q in [0.035, 0.085]:
+			x.append(patch(c, [func(p: Vector3) -> float: return minf(0.0035 - absf(p.x * s - q - 0.12 * absf(p.y - 1.12)), p.z)], 0.004, 1))
+	x.append(patch(c, [func(p: Vector3) -> float: return 0.009 - line.call(p)], 0.004, 1))
+	for k in 6:
+		x.append(stud(c, 0.0, w + 0.03 + k * 0.042, Vector3(0.026, 0.007, 0.006), 2))
+	for e in x:
+		c.append(e)
+	return c
+
+
+## Fine raised lines down the arms, sides and legs of a suit.
+func _piping() -> Cloth:
+	var c := top(0.97, 0.013, 7, {"hem": 0.985, "neck": 0.078})
+	var l := _legs(0.0105, 6, 0.16)
+	var ny: float = m["neck_y"]
+	var o := Cloth.new()
+	for s in [-1.0, 1.0]:
+		o.append(patch(c, [func(p: Vector3) -> float: return minf(0.0042 - absf(p.z + 0.055 - 0.02 * sin(arm(p) * 9.0)), minf(p.x * s, 0.93 - arm(p))) if arm(p) > 0.12 and p.y > 1.44 else -1.0], 0.005))
+		o.append(patch(c, [func(p: Vector3) -> float: return minf(0.0042 - absf(p.x * s - 0.088 - 0.38 * absf(p.y - 1.13)), minf(p.z + 0.01, ny - 0.13 - p.y)) if arm(p) < 0.06 else -1.0], 0.005))
+		o.append(patch(l, [func(p: Vector3) -> float: return minf(0.0048 - absf(p.z + 0.03 - (0.9 - p.y) * 0.12), minf(p.x * s - 0.09, 0.9 - p.y)) if p.y > 0.42 else -1.0], 0.005))
+	return o
+
+
+func _tie() -> Cloth:
+	var c := top(0.3, 0.017, 18, {"hem": 0.98, "neck": 0.07})
+	var ny: float = m["neck_y"]
+	return patch(c, [func(p: Vector3) -> float: return minf(minf(0.012 + 0.03 * clampf((ny - 0.05 - p.y) / 0.4, 0.0, 1.0) - absf(p.x), p.y - 1.06 - absf(p.x)), minf(ny + 0.02 - p.y, p.z))], 0.008, 0)
+
+
+## A raised badge over the chest. The shader trims it to the emblem's shape.
+func _badge() -> Cloth:
+	var c := top(0.2, 0.013, 17, {"hem": 1.1, "neck": 0.07})
+	return patch(c, [func(p: Vector3) -> float: return minf(0.14 - absf(p.x), minf(0.13 - absf(p.y - m["neck_y"] + 0.17), p.z))], 0.003, 0)
+
+
+## A thin strap across the chest, for quivers and sheaths.
+func _strap() -> Cloth:
+	var c := _over([func(p: Vector3) -> float: return 0.017 - absf(p.x * 0.8 + (p.y - m["waist_y"] - 0.27)) if arm(p) < 0.02 else -1.0], 0.025, 16)
+	c.append(stud(c, 0.05, m["waist_y"] + 0.23, Vector3(0.036, 0.036, 0.01), 2))
+	return c
+
+
+# --- Armour -------------------------------------------------------------------
+
+## Separate moulded plates over the chest, belly and back.
+func _plates() -> Cloth:
+	var c := top(0.3, 0.014, 16, {"hem": 0.95, "neck": 0.095})
+	var ny: float = m["neck_y"]
+	var w: float = m["waist_y"]
+	var o := Cloth.new()
+	for s in [-1.0, 1.0]:
+		o.append(patch(c, [func(p: Vector3) -> float: return minf(minf(p.x * s - 0.006, 0.02 - arm(p) * 0.4), minf(p.y - (ny - 0.225 - 0.12 * absf(p.x)), minf(ny - 0.045 - 0.1 * absf(p.x) - p.y, p.z + 0.03)))], 0.019, 0))
+		for k in 3:
+			var y0 := ny - 0.262 - k * 0.062
+			o.append(patch(c, [func(p: Vector3) -> float: return minf(minf(p.x * s - 0.005, 0.062 - p.x * s), minf(0.027 - absf(p.y - y0 + absf(p.x) * 0.15), p.z))], 0.014, 0))
+			o.append(patch(c, [func(p: Vector3) -> float: return minf(minf(p.x * s - 0.07, 0.29 - absf(p.x)), minf(0.026 - absf(p.y - y0 - 0.012 + absf(p.x) * 0.25), p.z + 0.1)) if arm(p) < 0.0 else -1.0], 0.012, 1))
+		o.append(patch(c, [func(p: Vector3) -> float: return minf(minf(p.x * s - 0.012, -arm(p) * 0.4), minf(minf(p.y - ny + 0.3, ny - 0.06 - p.y), -0.07 - p.z))], 0.016, 0))
+	o.append(patch(c, [func(p: Vector3) -> float: return minf(minf(0.01 - absf(p.x), -0.08 - p.z), minf(p.y - w - 0.02, ny - 0.05 - p.y))], 0.013, 1))
+	return o
+
+
+func _pauldrons() -> Cloth:
+	var o := Cloth.new()
+	for k in 2:
+		var c := shell(func(p: Vector3) -> float: return minf(minf(arm(p) + 0.28, 0.5 - arm(p)), p.y - 1.26), 0.034 - k * 0.01, 22)
+		c.cut(func(p: Vector3) -> float: return minf(arm(p) + 0.16 - k * 0.2, 0.17 + k * 0.17 - arm(p)))
+		c.cut(func(p: Vector3) -> float: return p.y - (m["neck_y"] - 0.125 - 0.02 * k))
+		o.append(sew(c, [patch(c, [func(p: Vector3) -> float: return 0.02 - (0.17 + k * 0.17 - arm(p)) * 0.4], 0.004, 1)], 0.012))
+	return o
+
+
+## Thigh plates, knee caps and shin guards.
+func _greaves() -> Cloth:
+	var c := _legs(0.02, 14, 0.12, {"leg": [0.078, 0.064]})
+	var o := Cloth.new()
+	for s in [-1.0, 1.0]:
+		var mid := func(p: Vector3) -> float: return p.x * s - 0.115
+		o.append(patch(c, [func(p: Vector3) -> float: return minf(minf(0.82 - p.y - 0.4 * maxf(0.0, -mid.call(p)), p.y - 0.63), minf(p.z + 0.035, mid.call(p) + 0.06))], 0.014, 0))
+		o.append(patch(c, [func(p: Vector3) -> float: return (1.0 - Vector2(mid.call(p) / 0.05, (p.y - 0.535) / 0.062).length()) * 0.05 if p.z > -0.03 and p.x * s > 0.0 else -1.0], 0.021, 1))
+		o.append(patch(c, [func(p: Vector3) -> float: return minf(minf(0.46 - p.y, p.y - 0.17), minf(p.z + 0.055, p.x * s))], 0.016, 0))
+	return o
+
+
+## Raised leather sections, as on the screen-used speedster and hero suits.
+func _panels() -> Cloth:
+	var c := top(0.97, 0.0115, 8, {"hem": 0.985, "neck": 0.085})
+	var l := _legs(0.0095, 6, 0.16)
+	var ny: float = m["neck_y"]
+	var o := Cloth.new()
+	for s in [-1.0, 1.0]:
+		# chest, ribs, belly, shoulder blades
+		o.append(patch(c, [func(p: Vector3) -> float: return minf(minf(p.x * s - 0.004, 0.02 - arm(p) * 0.4), minf(p.y - (ny - 0.24 - 0.1 * absf(p.x)), minf(ny - 0.075 - 0.12 * absf(p.x) - p.y, p.z + 0.02)))], 0.004, 0))
+		o.append(patch(c, [func(p: Vector3) -> float: return minf(minf(p.x * s - 0.062 - 0.1 * absf(p.y - 1.15), ny - 0.275 - 0.25 * absf(p.x) - p.y), minf(p.z + 0.02, p.y - 1.03)) if arm(p) < 0.0 else -1.0], 0.004, 1))
+		o.append(patch(c, [func(p: Vector3) -> float: return minf(minf(p.x * s - 0.012, 0.15 - p.x * s), minf(minf(p.y - ny + 0.3, ny - 0.09 - p.y), -0.05 - p.z))], 0.004, 0))
+		# shoulder caps, upper arms and forearms
+		o.append(patch(c, [func(p: Vector3) -> float: return minf(minf(arm(p) - 0.04, 0.2 - arm(p)) * 0.5, minf(p.x * s, p.y - 1.4)) if p.y > 1.38 else -1.0], 0.005, 0))
+		o.append(patch(c, [func(p: Vector3) -> float: return minf(minf(arm(p) - 0.235, 0.42 - arm(p)) * 0.5, minf(p.x * s, p.z + 0.075))], 0.004, 1))
+		# thighs
+		o.append(patch(l, [func(p: Vector3) -> float: return minf(minf(0.8 - p.y + 0.5 * (p.x * s - 0.1), p.y - 0.6), minf(p.z + 0.03, 0.055 - absf(p.x * s - 0.115)))], 0.004, 1))
+	return o
+
+
+## Tight curls: a rounded cloud of hair.
+func _curls() -> Cloth:
+	var y := eye()
+	var c := _skull(0.02, 16)
+	c.cut(func(p: Vector3) -> float: return p.y - (y + 0.045) if p.z > 0.02 else p.y - (y - 0.045 - 0.35 * maxf(0.0, -p.z)))
+	for i in c.p.size():
+		var q := c.p[i]
+		var bump := sin(q.x * 150.0) * sin(q.y * 140.0) * sin(q.z * 145.0)
+		var full := smoothstep(y - 0.05, y + 0.09, q.y)
+		c.p[i] = q + c.n[i] * (0.034 * full + 0.009 * bump)
+	c.normals()
+	return c
+
+
+## A gorilla's head: heavy brow, muzzle and a crest.
+func _ape() -> Cloth:
+	var y := eye()
+	var c := _skull(0.012, 14)
+	for i in c.p.size():
+		var q := c.p[i]
+		var f := smoothstep(0.0, 0.07, q.z)
+		q.z += f * 0.07 * exp(-pow((q.y - y + 0.075) / 0.042, 2.0)) * exp(-pow(q.x / 0.055, 2.0))
+		q.z += f * 0.032 * exp(-pow((q.y - y - 0.024) / 0.016, 2.0)) * exp(-pow(q.x / 0.075, 4.0))
+		q.x *= 1.0 + 0.3 * exp(-pow((q.y - y + 0.085) / 0.05, 2.0))
+		q.y += 0.055 * exp(-pow(q.x / 0.04, 2.0)) * smoothstep(y + 0.05, y + 0.12, q.y)
+		c.p[i] = q
+	c.normals()
+	c.r = c.p.duplicate()
+	c.cut(func(p: Vector3) -> float: return _eyes(p, 0.02, 0.01) if p.y > y - 0.02 else 1.0)
+	var x := [patch(c, [func(p: Vector3) -> float: return minf(minf(p.z - 0.055, 0.068 - absf(p.x)), minf(y + 0.034 - p.y, p.y - y + 0.13))], 0.002, 1)]
+	for s in [-1.0, 1.0]:
+		x.append(stud(c, 0.013 * s, y - 0.048, Vector3(0.013, 0.01, 0.002), 3, 8))
+	x.append(patch(c, [func(p: Vector3) -> float: return minf(0.0022 - absf(p.y - y + 0.09), minf(0.045 - absf(p.x), p.z - 0.05))], 0.004, 3))
+	return sew(c, x, 0.004)
+
+
+## A great white's head with a gaping grin, and the fin down the back.
+func _shark() -> Cloth:
+	var y := eye()
+	var ny: float = m["neck_y"]
+	var c := _skull(0.02, 18)
+	for i in c.p.size():
+		var q := c.p[i]
+		var f := smoothstep(-0.02, 0.08, q.z)
+		q.z += f * (0.13 * exp(-pow((q.y - y + 0.012) / 0.045, 2.0)) * exp(-pow(q.x / 0.05, 2.0)) + 0.05 * exp(-pow((q.y - y + 0.1) / 0.03, 2.0)) * exp(-pow(q.x / 0.06, 2.0)))
+		q.x *= 1.0 + 0.3 * smoothstep(y + 0.05, ny, q.y)
+		c.p[i] = q
+	c.normals()
+	c.r = c.p.duplicate()
+	c.cut(func(p: Vector3) -> float: return _eyes(p, 0.018, 0.012) if p.y > y - 0.02 and absf(p.x) > 0.012 else 1.0)
+	var x := [patch(c, [func(p: Vector3) -> float: return minf(y - 0.045 - p.y, p.z + 0.03 - 0.3 * absf(p.x))], 0.002, 1)]
+	x.append(patch(c, [func(p: Vector3) -> float: return minf(0.013 - absf(p.y - y + 0.068 - 1.6 * p.x * p.x), minf(0.066 - absf(p.x), p.z))], 0.003, 3))
+	for i in 11:
+		var u := (i - 5) * 0.0105
+		for d in [1.0, -1.0]:
+			var at := Vector3(u, y - 0.068 + 1.6 * u * u + 0.011 * d, 0.0)
+			var k := _on(c, at.x, at.y)
+			x.append(_spike(c.p[k] + c.n[k] * 0.003, (Vector3(0, -d, 0.25)).normalized(), 0.015, 0.0052, 2))
+	var o := sew(c, x, 0.004)
+	var rows := []
+	for j in 9:
+		var v := j / 8.0
+		var row := []
+		for i in 12:
+			var a := TAU * i / 12.0
+			row.append(Vector3(cos(a) * 0.022 * (1.0 - v), ny - 0.17 + sin(a) * 0.13 * (1.0 - v * 0.93) - 0.06 * v * v, -0.09 - 0.2 * v))
+		rows.append(row)
+	o.append(rings(rows, func(_p: Vector3) -> Dictionary: return {4: 1.0}))
+	return o
+
+
+## A cone of bone, claw or tooth that moves with the body under it.
+func _spike(at: Vector3, dir: Vector3, length: float, r: float, id := 0) -> Cloth:
+	var w := _weights(at)
+	var u := dir.cross(Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT).normalized()
+	var v := dir.cross(u)
+	var rows := []
+	for j in 5:
+		var t := j / 4.0
+		var row := []
+		for i in 7:
+			var a := TAU * i / 7.0
+			row.append(at + dir * length * t + (u * cos(a) + v * sin(a)) * r * (1.0 - t) * (1.0 - 0.2 * t))
+		rows.append(row)
+	var c := rings(rows, func(_p: Vector3) -> Dictionary: return w, true, id)
+	if c.n[0].dot(c.p[0] - at) < 0.0:
+		_flip(c)
+	return c
+
+
+## Doomsday's bone growths: knuckles, elbows, shoulders, brow, chest and knees.
+func _spikes() -> Cloth:
+	var o := Cloth.new()
+	var ny: float = m["neck_y"]
+	var y := eye()
+	for s in [-1.0, 1.0]:
+		for d in [[Vector3(0.2, 1.52, -0.04), Vector3(0.35, 0.95, 0.0), 0.15, 0.036], [Vector3(0.15, 1.55, -0.05), Vector3(0.15, 1.0, -0.2), 0.11, 0.03],
+			[Vector3(0.26, 1.5, -0.03), Vector3(0.8, 0.7, 0.0), 0.1, 0.028], [Vector3(0.463, 1.455, -0.08), Vector3(0.3, 0.1, -1.0), 0.14, 0.028],
+			[Vector3(0.36, 1.49, -0.05), Vector3(0.2, 1.0, 0.0), 0.07, 0.022], [Vector3(0.115, 0.53, 0.04), Vector3(0.1, 0.25, 1.0), 0.1, 0.034],
+			[Vector3(0.05, y + 0.045, 0.07), Vector3(0.35, 0.5, 0.8), 0.05, 0.015], [Vector3(0.068, y + 0.03, 0.04), Vector3(0.8, 0.5, 0.4), 0.05, 0.014],
+			[Vector3(0.035, y - 0.1, 0.06), Vector3(0.4, -0.8, 0.5), 0.035, 0.012], [Vector3(0.09, ny - 0.19, 0.11), Vector3(0.3, 0.2, 1.0), 0.05, 0.026]]:
+			var a: Vector3 = d[0] * Vector3(s, 1, 1)
+			o.append(_spike(a, (d[1] * Vector3(s, 1, 1)).normalized(), d[2], d[3]))
+		for i in 4:
+			o.append(_spike(Vector3(0.79 * s, 1.475, -0.075 + i * 0.022), Vector3(0.7 * s, 0.7, 0), 0.05, 0.012))
+	for i in 6:
+		o.append(_spike(Vector3(0, ny - 0.06 - i * 0.075, -0.1), Vector3(0, 0.25, -1), 0.09 - i * 0.008, 0.024))
+	return o
+
+
+## Swept metal crests for an armoured mask.
+func _crest() -> Cloth:
+	var y := eye()
+	var o := Cloth.new()
+	for d in [[0.0, 0.1, 0.16, 0.05], [0.045, 0.085, 0.13, 0.035], [-0.045, 0.085, 0.13, 0.035], [0.09, 0.03, 0.12, 0.03], [-0.09, 0.03, 0.12, 0.03]]:
+		var rows := []
+		for j in 7:
+			var t := j / 6.0
+			var row := []
+			for i in 10:
+				var a := TAU * i / 10.0
+				row.append(Vector3(d[0] * (1.0 + 0.3 * t) + cos(a) * 0.012 * (1.0 - t), y + d[1] + 0.03 + 0.06 * t * t + sin(a) * d[3] * (1.0 - t), 0.03 - d[2] * 1.5 * t))
+			rows.append(row)
+		var c := rings(rows, func(_p: Vector3) -> Dictionary: return {6: 1.0})
+		if c.n[12].dot(c.p[12] - c.p[17]) < 0.0:
+			_flip(c)
+		o.append(c)
+	return o
+
+
+## A flat, pointed vane (helmet wings, crests).
+func _blade(at: Vector3, dir: Vector3, length: float, r: float, id := 0) -> Cloth:
+	var d := dir.normalized()
+	var side := d.cross(Vector3.RIGHT).normalized()
+	var rows := []
+	for j in 6:
+		var t := j / 5.0
+		var w := r * sin(lerpf(0.5, PI, t)) * 1.1
+		var row := []
+		for i in 8:
+			var a := TAU * i / 8.0
+			row.append(at + d * length * t + side * cos(a) * w + Vector3.RIGHT * sin(a) * w * 0.22)
+		rows.append(row)
+	var c := rings(rows, func(_p: Vector3) -> Dictionary: return {6: 1.0}, true, id)
+	if c.n[8 * 2 + 1].dot(c.p[8 * 2 + 1] - at - d * length * 0.4) < 0.0:
+		_flip(c)
+	return c
+
+
+func _cap() -> Cloth:
+	var y := eye()
+	var c := _skull(0.013, 16)
+	c.cut(func(p: Vector3) -> float: return p.y - y - 0.036)
+	var rows := []
+	for k in 6:
+		var t := k / 5.0
+		var row := []
+		for i in 15:
+			var a := lerpf(0.42, PI - 0.42, i / 14.0)
+			row.append(Vector3(cos(a) * 0.09 * (1.0 - 0.05 * t), y + 0.043 - 0.022 * t * sin(a) - 0.02 * absf(cos(a)) * t, 0.0 + sin(a) * (0.1 + 0.075 * t)))
+		rows.append(row)
+	var b := rings(rows, func(_p: Vector3) -> Dictionary: return {6: 1.0}, false, 1)
+	b.measure()
+	b.hem(0.004)
+	return sew(c, [patch(c, [func(p: Vector3) -> float: return y + 0.052 - p.y], 0.002, 1), b], 0.004)
+
+
+func _beanie() -> Cloth:
+	var y := eye()
+	var c := _skull(0.016, 20)
+	c.cut(func(p: Vector3) -> float: return p.y - y - 0.03 - 0.12 * minf(0.0, p.z + 0.02))
+	return sew(c, [patch(c, [func(p: Vector3) -> float: return y + 0.066 - p.y - 0.12 * minf(0.0, p.z + 0.02) * -1.0], 0.007, 1)], 0.006)
+
+
+## A scarf tied over the nose and mouth.
+func _bandana() -> Cloth:
+	var y := eye()
+	var ny: float = m["neck_y"]
+	var c := _skull(0.012, 20)
+	c.cut(func(p: Vector3) -> float: return y - 0.022 - p.y - 0.15 * absf(p.x))
+	c.cut(func(p: Vector3) -> float: return p.y - (ny + 0.07 - 0.075 * smoothstep(0.0, 0.1, p.z)))
+	return sew(c, [], 0.004)
+
+
 func _patterns() -> Dictionary:
-	return {"tee": _tee, "under": _under, "shirt": _shirt, "hoodie": _hoodie, "jacket": _jacket, "coat": _coat,
+	return {"cap": _cap, "beanie": _beanie, "bandana": _bandana,
+		"panels": _panels, "curls": _curls, "ape": _ape, "shark": _shark, "spikes": _spikes, "crest": _crest,
+		"tee": _tee, "under": _under, "shirt": _shirt, "hoodie": _hoodie, "jacket": _jacket, "coat": _coat,
 		"trousers": _trousers, "tucked": _tucked, "shorts": _shorts, "tights": _tights, "skirt": _skirt,
 		"belt": _belt, "utility": _utility, "shoes": _shoes, "boots": _boots, "gloves": _gloves,
 		"gauntlets": _gauntlets, "suit": _suit, "yoke": _yoke, "chevron": _chevron, "sash": _sash,
-		"vest": _vest, "cape": _cape, "mask": _mask}
+		"vest": _vest, "cape": _cape, "mask": _mask, "cowl": _cowl, "fullmask": _fullmask, "halfmask": _halfmask,
+		"helmet": _helmet, "lenses": _lenses, "goggles": _goggles, "shades": _shades, "hood": _hood, "mane": _mane,
+		"tail": _tail, "moto": _moto, "corset": _corset, "piping": _piping, "tie": _tie, "badge": _badge,
+		"strap": _strap, "plates": _plates, "pauldrons": _pauldrons, "greaves": _greaves}
 
 
 func _save(name: String, c: Cloth) -> void:

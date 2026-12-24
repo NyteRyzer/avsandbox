@@ -24,7 +24,10 @@ void fragment() {
 	if (!limb && rest.y < waist_y && rest.y > hide_leg + 0.03) discard;
 	if (!limb && rest.y < hide_foot - 0.02) discard;
 	if (a > hide_hand + 0.04) discard;
-	ALBEDO = texture(skin_tex, UV).rgb * skin_tint;
+	vec3 tone = texture(skin_tex, UV).rgb;
+	// The base body's painted briefs would show over a low waistband.
+	if (!limb && tone.b > tone.r) tone = vec3(0.70, 0.42, 0.26);
+	ALBEDO = tone * skin_tint;
 	ROUGHNESS = 0.62;
 	NORMAL_MAP = texture(normal_tex, UV).rgb;
 }

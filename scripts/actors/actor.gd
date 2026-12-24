@@ -1563,8 +1563,6 @@ func shapeshift(seconds: float) -> void:
 		return
 	_true_look = def["look"]
 	var civ: Dictionary = world.population.civilian_def() if world else {}
-	if civ.has("look"):
-		civ["look"].erase("rig")    # disguises keep the built-in body
 	_rebuild_model(civ.get("look", _true_look))
 	disguise_t = seconds
 	invis_t = maxf(invis_t, seconds)

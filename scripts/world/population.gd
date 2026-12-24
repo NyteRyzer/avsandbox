@@ -139,7 +139,6 @@ func spawn_kryptonians(count: int) -> void:
 	var houses := [["#c8102e", "#f2c21b"], ["#1d3fa8", "#bfe8ff"], ["#5a5a6a", "#e8e8e8"], ["#2a7a4a", "#e8e0a0"]]
 	for k in count:
 		var d := civilian_def()
-		d["look"].erase("rig")    # robes and capes need the built-in body
 		var h: Array = houses[rng.randi() % houses.size()]
 		d["alias"] = "Kryptonian"
 		d["name"] = "Citizen of Argo"
@@ -149,6 +148,8 @@ func spawn_kryptonians(count: int) -> void:
 		d["look"]["extras"] = ["coat", "cape"]
 		d["look"]["cape"] = h[0]
 		d["look"]["emblem"] = {"kind": "glyph", "c1": h[1], "c2": h[0], "size": 0.12}
+		d["look"].erase("rig")
+		d["look"].erase("outfit")
 		var ang := rng.randf() * TAU
 		var dist := rng.randf_range(20.0, 160.0)
 		var a := spawn_character(d, "civilian", Vector3(cos(ang) * dist, 0.5, sin(ang) * dist))
@@ -163,7 +164,7 @@ func shadow_demon_def() -> Dictionary:
 		"secondary": {"kind": "bolt", "damage": 10, "color": "#ff2a3a", "style": "antimatter"},
 		"special": {"kind": "rage"},
 		"look": {"suit": "#0a0406", "legs": "#0a0406", "accent": "#3a0a10", "skin": "#140808", "hair": "#000000",
-			"extras": ["wings"], "eye_glow": "#ff2a3a", "build": "bulky", "scale": 1.1,
+			"extras": ["wings"], "wing_colors": ["#1a0a10", "#5a0a14"], "wear": {"suit": ["#0a0406"], "tights": ["#0a0406"], "hood": ["#12060a"], "fullmask": ["#060204"], "lenses": ["#000000", "#ff2a3a"], "cape": ["#0a0406"], "gauntlets": ["#1a060a"], "boots": ["#0a0406"]}, "eye_glow": "#ff2a3a", "build": "bulky", "scale": 1.1,
 			"anim": {"idle": "hunched", "run": "lumber", "fly": "cosmic_dive"}},
 	}
 
@@ -176,7 +177,7 @@ func wraith_def() -> Dictionary:
 		"secondary": {"kind": "psychic", "damage": 10},
 		"special": {"kind": "rage"},
 		"look": {"suit": "#141820", "legs": "#0c0e14", "accent": "#2a3040", "skin": "#3a3e48", "hair": "#0a0a0a",
-			"extras": ["hood", "cape"], "cape": "#10141c", "eye_glow": "#c8e0ff", "build": "male", "scale": 1.15,
+			"extras": [], "wear": {"suit": ["#141820"], "tights": ["#0c0e14"], "sash": ["#2a3040"], "hood": ["#141820"], "cape": ["#10141c"], "fullmask": ["#8a90a0", "#1a1e28"], "lenses": ["#000000", "#c8e0ff"], "gauntlets": ["#1a1e28"], "boots": ["#0c0e14"]}, "cape": "#10141c", "eye_glow": "#c8e0ff", "build": "male", "scale": 1.15,
 			"anim": {"idle": "hunched", "run": "stalk", "fly": "hunched"}},
 	}
 
@@ -239,7 +240,10 @@ func _dress_rig(look: Dictionary, female: bool) -> void:
 	var extras: Array = look["extras"]
 	var shade := Color(str(look["suit"])).darkened(0.3).to_html(false)
 	var wear := {}
-	if extras.has("coat"):
+	if str(look.get("collar", "")) == "#e8e8e8":
+		wear = {"shirt": ["#e8e8e8"], "jacket": [look["coat_color"], shade], "tie": [look.get("tie_color", "#5a1a2a")]}
+		extras.erase("tie")
+	elif extras.has("coat"):
 		wear = {"shirt": [look["suit"]], "coat": [look["coat_color"], look.get("collar", shade)]}
 	elif extras.has("jacket") or extras.has("coat_short"):
 		wear = {"under": [look["suit"]], "jacket": [look["coat_color"], look.get("collar", shade)]}
@@ -249,17 +253,19 @@ func _dress_rig(look: Dictionary, female: bool) -> void:
 		var tops := ["shirt", "hoodie", "tee"]
 		wear[tops[rng.randi() % tops.size()]] = [look["suit"], shade]
 	var legs := "trousers"
-	if female and rng.randf() < 0.25:
+	if female and not extras.has("coat") and rng.randf() < 0.25:
 		legs = "skirt"
 	elif wear.has("tee") and rng.randf() < 0.3:
 		legs = "shorts"
 	elif rng.randf() < 0.15:
 		legs = "tucked"
 	wear[legs] = [look["pants"]]
-	wear["boots" if legs == "tucked" else "shoes"] = [look["boots"]]
+	wear["boots" if legs == "tucked" else "shoes"] = ["#2a201a" if legs == "tucked" else look["boots"]]
 	if not look["no_belt"] and legs != "skirt" and (wear.has("shirt") or wear.has("under")):
 		wear["belt"] = [look["belt"]]
 	look["rig"] = "female" if female else "male"
+	if extras.has("cap") or extras.has("beanie"):
+		wear["cap" if extras.has("cap") else "beanie"] = [look.get("hat_color", "#2a3040")]
 	look["outfit"] = {"wear": wear}
 
 
@@ -355,6 +361,48 @@ func _civ_anim() -> Dictionary:
 		"lean": rng.randf_range(-0.05, 0.15), "tempo": rng.randf_range(0.7, 1.3)}
 
 
+func _police_wear() -> Dictionary:
+	var w := {"shirt": ["#1a2438"], "tucked": ["#141a26"], "utility": ["#0e0e10"], "boots": ["#0e0e10"]}
+	if rng.randf() < 0.6:
+		w["vest"] = ["#101420", "#1c2434"]
+	else:
+		w["tie"] = ["#0c0e14"]
+	if rng.randf() < 0.7:
+		w["cap"] = ["#141c2e", "#0a0a0c"]
+	if rng.randf() < 0.3:
+		w["shades"] = ["#101012", "#0a0a0c"]
+	if rng.randf() < 0.35:
+		w["gloves"] = ["#101012"]
+	return w
+
+
+## Street gear in the gang's colours: no two members dress quite alike.
+func _gang_wear(g: Dictionary) -> Dictionary:
+	var w := {}
+	match rng.randi() % 5:
+		0: w = {"hoodie": [g["suit"], g["accent"]]}
+		1: w = {"tee": ["#1c1c20"], "jacket": [g["suit"], g["accent"]]}
+		2: w = {"moto": [g["suit"], "#141416"]}
+		3: w = {"tee": [g["accent"]], "vest": [g["suit"], "#141416"]}
+		4: w = {"hoodie": ["#26262a"], "vest": [g["suit"], g["accent"]]}
+	w["tucked" if rng.randf() < 0.4 else "trousers"] = [g["legs"]]
+	w["boots" if w.has("tucked") else "shoes"] = [["#1a1a1a", "#3a2618", "#24201c"][rng.randi() % 3] if w.has("tucked") else SHOES[rng.randi() % SHOES.size()]]
+	if rng.randf() < 0.5:
+		w["gloves"] = ["#18181a"]
+	if rng.randf() < 0.4:
+		w["utility" if rng.randf() < 0.4 else "belt"] = ["#1c1814"]
+	match rng.randi() % 7:
+		0: w["hood"] = [g["suit"]]
+		1: w["beanie"] = [g["accent"]]
+		2: w["cap"] = [g["accent"], "#141416"]
+		3: w["fullmask"] = ["#18181a", g["accent"]]
+		4: w["shades"] = ["#101012", "#0a0a0c"]
+		5: w["goggles"] = ["#1a1a1c", g["accent"]]
+	if not w.has("fullmask") and rng.randf() < 0.5:
+		w["bandana"] = [g["accent"]]
+	return w
+
+
 func police_def() -> Dictionary:
 	var skin: String = SKINS[rng.randi() % SKINS.size()]
 	var female := rng.randf() < 0.3
@@ -364,11 +412,11 @@ func police_def() -> Dictionary:
 		"primary": {"kind": "gun", "damage": 5, "cooldown": 0.45}, "secondary": {"kind": "melee", "damage": 7},
 		"special": {"kind": "rage"},
 		"look": {"suit": "#1d2a44", "pants": "#151a24", "accent": "#0e0e0e", "skin": skin,
-			"hair": HAIRS[rng.randi() % HAIRS.size()], "extras": ["cap", "emblem_star"], "build": "female" if female else "male",
+			"hair": HAIRS[rng.randi() % HAIRS.size()], "extras": [], "wear": _police_wear(), "build": "female" if female else "male",
 			"hair_style": "ponytail" if female else ["short", "buzz"][rng.randi() % 2], "gloves": skin, "glove_length": 0.0,
 			"boots": "#0e0e0e", "boot_height": 0.14, "belt": "#0e0e0e", "sleeve": 0.45 if rng.randf() < 0.5 else 2.0,
 			"gear": {"right": "pistol"},
-			"anim": {"run": "marching", "idle": ["hands_hips", "arms_crossed", "relaxed"][rng.randi() % 3],
+			"anim": {"run": "marching", "idle": ["hands_hips", "regal", "relaxed"][rng.randi() % 3],
 				"stride": rng.randf_range(0.9, 1.1), "tempo": rng.randf_range(0.8, 1.1)}},
 	}
 
@@ -389,14 +437,7 @@ func drone_def() -> Dictionary:
 func thug_def(gang: int) -> Dictionary:
 	var g: Dictionary = GANGS[clampi(gang, 0, GANGS.size() - 1)]
 	var armed := rng.randf() < 0.55
-	var extras := []
-	if rng.randf() < 0.5:
-		extras.append("mask_bandana")
-	if rng.randf() < 0.45:
-		extras.append("hood")
-	extras.append("jacket" if rng.randf() < 0.6 else "leather")
-	if not extras.has("hood") and rng.randf() < 0.35:
-		extras.append("beanie" if rng.randf() < 0.6 else "cap")
+	var female := rng.randf() < 0.3
 	return {
 		"id": "thug", "name": g["name"], "alias": g["name"], "side": "villain", "home": "any",
 		"health": 55, "speed": 0.95, "power": 0.7, "movement": "run",
@@ -406,8 +447,9 @@ func thug_def(gang: int) -> Dictionary:
 		"look": {"suit": g["suit"], "legs": g["legs"], "accent": g["accent"],
 			"skin": SKINS[rng.randi() % SKINS.size()], "hair": HAIRS[rng.randi() % HAIRS.size()],
 			"coat_color": g["suit"], "glove_length": 0.0, "boots": SHOES[rng.randi() % SHOES.size()], "boot_height": 0.12,
-			"hair_style": ["short", "buzz", "bald", "curly"][rng.randi() % 4], "facial": ["", "stubble", "beard", "goatee"][rng.randi() % 4],
-			"no_belt": true, "sleeve": 2.0 if rng.randf() < 0.7 else 0.45, "sole": "#e8e8e8", "hat_color": g["accent"],
-			"extras": extras, "anim": {"run": ["swagger", "heavy", "stalk", "athlete"][rng.randi() % 4],
+			"hair_style": ["ponytail", "long", "short", "curly"][rng.randi() % 4] if female else ["short", "buzz", "bald", "curly"][rng.randi() % 4],
+			"facial": "" if female else ["", "stubble", "beard", "goatee"][rng.randi() % 4], "build": "female" if female else ("bulky" if rng.randf() < 0.25 else "male"),
+			"wear": _gang_wear(g), "gear": {"right": ["pistol", "pistol", "pistol_big"][rng.randi() % 3]} if armed else ({"right": ["dagger", "mace", "staff"][rng.randi() % 3]} if rng.randf() < 0.3 else {}), "sleeve": 2.0 if rng.randf() < 0.7 else 0.45, "sole": "#e8e8e8", "hat_color": g["accent"],
+			"extras": [], "anim": {"run": ["swagger", "heavy", "stalk", "athlete"][rng.randi() % 4],
 				"idle": ["menace", "pockets", "fists", "hunched"][rng.randi() % 4], "cadence": rng.randf_range(0.85, 1.15), "sway": rng.randf_range(0.0, 0.2)}},
 	}
