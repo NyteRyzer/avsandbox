@@ -264,8 +264,17 @@ func snap_to_road(p: Vector3, lane_offset := 0.0) -> Vector3:
 	return Vector3(at.x, 0.2, at.y)
 
 
+## The same, but outside the cities (the Waverider's pad, Lian Yu, Iron
+## Heights...) it stays where it is: the nearest street is across the water.
+func near_road(p: Vector3, within := 60.0) -> Vector3:
+	var road := snap_to_road(p)
+	if kind != "metro" or is_water(p) or Vector2(road.x - p.x, road.z - p.z).length() <= within:
+		return road
+	return Vector3(p.x, maxf(Terrain.height_at(p.x, p.z), 0.0) + 0.2, p.z)
+
+
 func nearest_road_point(p: Vector3) -> Vector3:
-	return snap_to_road(p) + Vector3.UP * 0.5
+	return near_road(p) + Vector3.UP * 0.5
 
 
 func random_road_point(near: Vector3, min_d: float, max_d: float, r: RandomNumberGenerator = null, sidewalk := false) -> Vector3:
@@ -303,13 +312,53 @@ static func footprint(b: Dictionary) -> PackedVector2Array:
 	return PackedVector2Array([building_point(b, -h), building_point(b, Vector2(h.x, -h.y)), building_point(b, h), building_point(b, Vector2(-h.x, h.y))])
 
 
+const FILE_CELL := 100.0
+var _files := {}                 # map square -> which buildings stand in it
+var _filed := 0
+var _reach := 0.0                # half the longest building
+
 func buildings_near(p: Vector3, radius: float) -> Array:
 	var out := []
 	var area := Rect2(p.x - radius, p.z - radius, radius * 2.0, radius * 2.0)
-	for b in buildings:
-		if area.intersects(b["rect"]):
-			out.append(b)
+	while _filed < buildings.size():
+		var r: Rect2 = buildings[_filed]["rect"]
+		_reach = maxf(_reach, maxf(r.size.x, r.size.y) * 0.5)
+		var cell := Vector2i((r.get_center() / FILE_CELL).floor())
+		if not _files.has(cell):
+			_files[cell] = PackedInt32Array()
+		_files[cell].append(_filed)
+		_filed += 1
+	var a := Vector2i(((area.position - Vector2.ONE * _reach) / FILE_CELL).floor())
+	var z := Vector2i(((area.end + Vector2.ONE * _reach) / FILE_CELL).floor())
+	var found := PackedInt32Array()
+	if (z.x - a.x + 1) * (z.y - a.y + 1) > _files.size():
+		found = PackedInt32Array(range(buildings.size()))
+	else:
+		for x in range(a.x, z.x + 1):
+			for y in range(a.y, z.y + 1):
+				found.append_array(_files.get(Vector2i(x, y), PackedInt32Array()))
+		found.sort()   # always in the order they were built
+	for i in found:
+		if area.intersects(buildings[i]["rect"]):
+			out.append(buildings[i])
 	return out
+
+
+## Buildings that stand on the ground (some have a tower on top of them,
+## which is listed as a building of its own).
+func standing_near(p: Vector3, radius: float) -> Array:
+	return buildings_near(p, radius).filter(func(b) -> bool: return not b.get("upper", false))
+
+
+## Of those, the ones with an open roof: no tower rising out of the middle.
+func roofs_near(p: Vector3, radius: float, low := 0.0, high := INF) -> Array:
+	var near := buildings_near(p, radius)
+	var towers := {}
+	for b in near:
+		if b.get("upper", false):
+			towers[Vector2i((b["rect"] as Rect2).get_center())] = true
+	return near.filter(func(b) -> bool: return b["h"] >= low and b["h"] <= high and not b.get("upper", false) \
+		and not towers.has(Vector2i((b["rect"] as Rect2).get_center())))
 
 
 ## 0 = full daylight, 1 = deep night. Lights windows and streetlamps.
@@ -652,6 +701,9 @@ func _building_details(rect: Rect2, height: float, m: Material) -> void:
 		var s := Vector3(rng.randf_range(2, 4.5), rng.randf_range(1.2, 2.4), rng.randf_range(2, 4.5))
 		var px := rng.randf_range(rect.position.x + s.x, rect.end.x - s.x)
 		var pz := rng.randf_range(rect.position.y + s.z, rect.end.y - s.z)
+		# The middle of a roof stays clear: runs, rescues and fragments use it.
+		if absf(px - c.x) < s.x * 0.5 + 2.5 and absf(pz - c.y) < s.z * 0.5 + 2.5:
+			continue
 		add_box(Vector3(px, height + 0.6 + s.y * 0.5, pz), s, _concrete_mat)
 		add_box(Vector3(px, height + 0.62 + s.y, pz), Vector3(s.x * 0.5, 0.12, s.z * 0.5), _dark_mat, false)
 	if height > 20.0 and height < 90.0 and rng.randf() < 0.35 and rect.size.x > 14.0:

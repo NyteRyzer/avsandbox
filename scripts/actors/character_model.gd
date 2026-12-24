@@ -1556,7 +1556,20 @@ func set_stretch(v: float) -> void:
 
 # --- Animation ----------------------------------------------------------------
 
+## How long someone this far from the camera can hold a pose unnoticed.
+static func pose_step(distance: float) -> float:
+	return 0.0 if distance < 18.0 else (0.05 if distance < 45.0 else 0.12)
+
+
+var _owed := 0.0
+
 func animate(delta: float, hspeed: float, grounded: bool, flying: bool, vspeed: float, dead: bool) -> void:
+	_owed += delta
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if rig and cam and _owed < pose_step(cam.global_position.distance_to(global_position)):
+		return
+	delta = _owed
+	_owed = 0.0
 	if _hit_t > 0.0:
 		_hit_t -= delta
 		_apply_override(_flash_mat if _hit_t > 0.0 else _override)

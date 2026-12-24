@@ -220,7 +220,7 @@ func _tick_occupation() -> void:
 	var here: int = world.city.district_index(p)
 	var in_city: bool = not world.city.island_at(p).is_empty()
 	if _force_district >= 0:
-		var lieutenant: Actor = _force[0] if not _force.is_empty() else null
+		var lieutenant: Actor = _force[0] if not _force.is_empty() and is_instance_valid(_force[0]) else null
 		if lieutenant == null or not is_instance_valid(lieutenant) or lieutenant.dead:
 			var d := _force_district
 			_clear_force(false)

@@ -53,6 +53,8 @@ func _ready() -> void:
 	await test_places()
 	_current = "test_rooms"
 	await test_rooms()
+	_current = "test_getting_there"
+	await test_getting_there()
 	_current = "test_driving"
 	await test_driving()
 	_current = "test_activities"
@@ -544,6 +546,79 @@ func _blocked(p: Vector3) -> String:
 	return "" if get_viewport().world_3d.direct_space_state.intersect_shape(q, 1).is_empty() else "blocked"
 
 
+## Things found by playing the game from start to finish.
+func test_getting_there() -> void:
+	world.clear_npcs()
+	world.population.enabled = false
+	# Fast travel to an objective outside the cities lands beside it, not on
+	# the nearest city street across the water.
+	for name in ["The Waverider", "Lian Yu", "Iron Heights", "CatCo Worldwide", "SCPD"]:
+		var to: Vector3 = world.city.landmark(name)["pos"]
+		world.spawn_player("vibe", world.city.landmark("Metropolis Downtown")["pos"])
+		world.world_map.travel_to_objective(to)
+		await _frames(2)
+		var at := world.player.global_position
+		check(Vector2(at.x - to.x, at.z - to.z).length() < 95.0 and not world.city.is_water(at),
+			"fast travel to %s lands %d m away, on land" % [name, int(Vector2(at.x - to.x, at.z - to.z).length())])
+	# Whoever you are sent there to fight is there too.
+	var island: Vector3 = world.city.landmark("Lian Yu")["pos"]
+	check(world.city.near_road(island).distance_to(island) < 60.0, "foes on Lian Yu stand on Lian Yu")
+	# Swimmers can climb out onto a dock, whoever they are.
+	for id in ["white_canary", "supergirl", "flash"]:
+		world.spawn_player(id, Vector3(City.BAY_X - 52.0, -0.9, -462.0))
+		world.player.flying = false
+		world.cam.yaw = -PI * 0.5
+		Input.action_press("move_forward")
+		await _until(func() -> bool: return world.player.global_position.y > -0.1 and world.player.global_position.x > City.BAY_X - 45.0, 900)
+		Input.action_release("move_forward")
+		check(world.player.global_position.y > -0.1, "%s climbs out of the water onto the dock (%s, health %d, last hit by %s)" % [id, world.player.global_position,
+			world.player.hp, world.player.last_attacker.display_name if is_instance_valid(world.player.last_attacker) else "nobody"])
+	# Nothing you are sent up to is on a roof with a tower standing on it.
+	var bad := 0
+	var roofs: Array = world.city.roofs_near(Vector3(0, 0, 150), 6000.0, 12.0)
+	for b in roofs:
+		var c: Vector2 = (b["rect"] as Rect2).get_center()
+		var q := PhysicsPointQueryParameters3D.new()
+		q.position = Vector3(c.x, float(b["h"]) + 3.0, c.y)
+		q.collision_mask = Game.LAYER_WORLD
+		bad += 0 if world.get_world_3d().direct_space_state.intersect_point(q).is_empty() else 1
+	check(roofs.size() > 200 and bad <= roofs.size() / 50, "open roofs are open (%d of %d are not)" % [bad, roofs.size()])
+	# People keep to the pavements, so few are ever in the road.
+	world.population.enabled = true
+	world.spawn_player("vibe", world.city.landmark("Central City Downtown")["pos"])
+	await _frames(400)
+	var walkers := get_tree().get_nodes_in_group("actors").filter(func(a) -> bool: return a.team == "civilian" and not a.dead and a != world.player)
+	var on_road := walkers.filter(func(a) -> bool:
+		return world.city.streets_near(a.global_position).nearest(Vector2(a.global_position.x, a.global_position.z))["distance"] < 6.0)
+	check(walkers.size() >= 5 and on_road.size() <= walkers.size() / 4, "crowds use the pavements (%d of %d in the road)" % [on_road.size(), walkers.size()])
+	# Bosses can't heal the whole fight away.
+	var healer: Actor = world.population.spawn_thug(world.player.global_position + Vector3(25, 0, 0))
+	healer.make_boss(10.0)
+	healer.hp = 100.0
+	healer.heal(100.0)
+	check(is_equal_approx(healer.hp, 135.0), "a boss only gets part of a heal (%.0f)" % healer.hp)
+	healer.queue_free()
+	# Someone removed in mid-fall counts as gone, and the rescue still ends.
+	var inc := Incident.new()
+	inc.world = world
+	inc.kind = "falling"
+	inc.total = 1
+	var faller: Actor = world.population.spawn_civilian(world.player.global_position + Vector3(20, 30, 0))
+	inc.fallers.append({"actor": faller, "vel": 0.0, "state": "falling"})
+	faller.free()
+	inc._tick_falling(0.016)
+	check(inc.dropped == 1 and inc.failed, "a rescue ends even if the person falling is gone")
+	inc.free()
+	# The minimap's ground is only redrawn when you have gone somewhere.
+	var drawn: Vector2 = world.hud.minimap._anchor
+	world.player.global_position += Vector3(20, 0, 0)
+	await _frames(3)
+	check(world.hud.minimap._anchor == drawn, "the minimap slides instead of redrawing")
+	world.player.global_position += Vector3(100, 0, 0)
+	await _until(func() -> bool: return world.hud.minimap._anchor != drawn)
+	check(world.hud.minimap._anchor != drawn, "and redraws once you have moved on")
+
+
 func test_rooms() -> void:
 	world.clear_npcs()
 	world.population.enabled = false
@@ -684,6 +759,7 @@ func test_places() -> void:
 	await _frames(3)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	await _until(func() -> bool: return world.door.get("interior", "") == "waverider", 60)
 	check(world.door.get("interior", "") == "waverider", "the ship's ramp is a door (%s)" % str(world.door))
 	world.interact()
 	await _frames(3)
@@ -763,6 +839,7 @@ func test_driving() -> void:
 	await _frames(4)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	await _until(func() -> bool: return world.door.get("interior", "") == "car", 60)
 	check(world.door.get("interior", "") == "car", "standing by a car offers to drive it")
 	world.interact()
 	check(world.vehicle == car and car.player_driven, "G gets behind the wheel")
@@ -896,6 +973,7 @@ func test_combat_extras() -> void:
 	await _frames(2)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	await _until(func() -> bool: return world.door.get("interior", "") == "takedown", 60)
 	check(world.door.get("interior", "") == "takedown", "a beaten enemy offers a takedown")
 	world.interact()
 	await _frames(5)
@@ -1044,6 +1122,7 @@ func test_activities_extra() -> void:
 	await _frames(2)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	await _until(func() -> bool: return world.door.get("interior", "") == "recruit", 60)
 	check(world.door.get("interior", "") == "recruit", "a nearby hero can be recruited")
 	world.interact()
 	check(ally.follow_target == world.player, "Vibe joins the team")
@@ -1058,6 +1137,7 @@ func test_activities_extra() -> void:
 	await _frames(3)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	await _until(func() -> bool: return world.door.get("name", "").contains("motorcycle"), 60)
 	check(world.door.get("name", "").contains("motorcycle"), "motorcycles can be ridden")
 	for k in 60:
 		if world.player.is_on_floor():
@@ -1328,6 +1408,7 @@ func test_loadouts_and_buildings() -> void:
 	await _frames(2)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	await _until(func() -> bool: return world.door.get("interior", "") == "arrest", 60)
 	check(world.door.get("interior", "") == "arrest", "a knocked-out crook can be arrested")
 	world.interact()
 	check(world.carrying == crook, "you carry them")
@@ -1892,6 +1973,7 @@ func test_jump_ship_and_boarding() -> void:
 	world.teleport_player(Vector3(under.x + 12.0, 0.5, under.z + 6.0))
 	await _idle(3)
 	check(world.ship.near(world.player.global_position, 25.0), "standing under the Waverider counts as near it")
+	await _until(func() -> bool: return world.door.get("interior", "") == "waverider", 60)
 	check(world.door.get("interior", "") == "waverider", "a boarding prompt appears near the ship (%s)" % str(world.door))
 	world.interact()
 	await _idle(3)
@@ -1916,6 +1998,7 @@ func test_jump_ship_and_boarding() -> void:
 	check(world.jump_ship.global_position.distance_to(world.player.global_position) < 14.0, "it lands next to you")
 	world.teleport_player(world.jump_ship.global_position + Vector3(2.5, -1.0, 0))
 	await _idle(3)
+	await _until(func() -> bool: return world.door.get("interior", "") == "jump_ship", 60)
 	check(world.door.get("interior", "") == "jump_ship", "a prompt to board the Jump Ship (%s)" % str(world.door))
 	world.interact()
 	for i in 4000:
@@ -2075,6 +2158,7 @@ func test_combat_depth() -> void:
 	t.take_damage(70.0, p)
 	check(t.staggered_t > 0.0 and t.stun_t > 0.0, "heavy damage staggers an enemy")
 	await _idle(3)
+	await _until(func() -> bool: return world.door.get("interior", "") == "takedown", 60)
 	check(world.door.get("interior", "") == "takedown" and world.door.get("actor") == t, "a staggered enemy up close can be taken down (door %s, d %.1f, stag %.1f, player %s)" % [world.door.get("name", ""), t.global_position.distance_to(world.player.global_position), t.staggered_t, world.player.def["id"]])
 	var downs := Game.stat("takedowns")
 	world.interact()

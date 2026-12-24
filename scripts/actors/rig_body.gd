@@ -266,10 +266,7 @@ func _advance(delta: float) -> void:
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_owed += delta
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
-	var step := 0.0
-	if cam:
-		var d := cam.global_position.distance_to(global_position)
-		step = 0.0 if d < 18.0 else (0.05 if d < 45.0 else 0.12)
+	var step := CharacterModel.pose_step(cam.global_position.distance_to(global_position)) if cam else 0.0
 	if _owed >= step:
 		player.advance(_owed)
 		_owed = 0.0

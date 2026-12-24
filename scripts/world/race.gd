@@ -60,17 +60,10 @@ func start_rooftops() -> bool:
 		return false
 	var p: Vector3 = world.player.global_position
 	var roofs: Array = []
-	# A roof with a tower rising out of the middle has nowhere to land.
-	var towers := {}
-	for b in world.city.buildings:
-		if b.get("upper", false):
-			towers[Vector2i((b["rect"] as Rect2).get_center())] = true
-	for b in world.city.buildings:
+	for b in world.city.roofs_near(p, 500.0, 8.0, 60.0):
 		var h: float = b["h"]
 		var c: Vector2 = (b["rect"] as Rect2).get_center()
-		if towers.has(Vector2i(c)):
-			continue
-		if h >= 8.0 and h <= 60.0 and c.distance_to(Vector2(p.x, p.z)) < 500.0 and (b["rect"] as Rect2).size.x > 8.0:
+		if c.distance_to(Vector2(p.x, p.z)) < 500.0 and (b["rect"] as Rect2).size.x > 8.0:
 			roofs.append({"c": c, "h": h, "r": b["rect"]})
 	if roofs.size() < RINGS + 1:
 		world.notify("Not enough rooftops around here. Try downtown.", Color("#ff8080"))

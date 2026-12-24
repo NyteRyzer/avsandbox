@@ -175,7 +175,7 @@ func _breach_destroyed() -> void:
 # --- Falling civilians -----------------------------------------------------------
 
 func _start_falling(near: Vector3) -> bool:
-	var options: Array = world.city.buildings_near(near, 200.0).filter(func(b) -> bool:
+	var options: Array = world.city.standing_near(near, 200.0).filter(func(b) -> bool:
 		return b["h"] > 25.0 and b["rect"].get_center().distance_to(Vector2(near.x, near.z)) > 30.0)
 	if options.is_empty():
 		return false
@@ -213,11 +213,11 @@ func _tick_falling(delta: float) -> void:
 	for f in fallers:
 		if f["state"] != "falling":
 			continue
-		var c: Actor = f["actor"]
-		if not is_instance_valid(c):
+		if not is_instance_valid(f["actor"]):   # before it goes in a typed variable
 			f["state"] = "gone"
 			dropped += 1
 			continue
+		var c: Actor = f["actor"]
 		# Air drag keeps it survivable: they fall at most 16 m/s.
 		f["vel"] = minf(float(f["vel"]) + 9.0 * delta, 16.0)
 		c.global_position.y -= float(f["vel"]) * delta
@@ -274,7 +274,7 @@ func _tick_meteors(delta: float) -> void:
 		_spawn_meteor()
 	for m in meteors.duplicate():
 		var body: HitTarget = m["body"]
-		var node: Node3D = m["node"]
+		var node: Node3D = m["node"] if is_instance_valid(m["node"]) else null
 		if not is_instance_valid(node):
 			meteors.erase(m)
 			continue

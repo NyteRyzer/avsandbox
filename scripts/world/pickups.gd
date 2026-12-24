@@ -81,7 +81,7 @@ func _process(delta: float) -> void:
 	_spin += delta
 	var p: Actor = world.player
 	for it in items.duplicate():
-		var n: Node3D = it["node"]
+		var n: Node3D = it["node"] if is_instance_valid(it["node"]) else null
 		it["life"] -= delta
 		if not is_instance_valid(n) or it["life"] <= 0.0:
 			if is_instance_valid(n):

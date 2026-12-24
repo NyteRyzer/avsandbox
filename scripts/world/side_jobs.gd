@@ -274,9 +274,9 @@ func start_help() -> Actor:
 func accept_help(o: Actor) -> void:
 	if o != owner_npc or is_instance_valid(cat):
 		return
-	var options: Array = world.city.buildings_near(o.global_position, 90.0).filter(func(b) -> bool: return b["h"] > 8.0 and b["h"] < 45.0)
+	var options: Array = world.city.roofs_near(o.global_position, 90.0, 8.0, 45.0)
 	if options.is_empty():
-		options = world.city.buildings_near(o.global_position, 160.0).filter(func(b) -> bool: return b["h"] > 0.0)
+		options = world.city.roofs_near(o.global_position, 160.0)
 	if options.is_empty():
 		_end_help(false)
 		return

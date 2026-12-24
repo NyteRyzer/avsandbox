@@ -254,9 +254,9 @@ func _drive(delta: float) -> void:
 		p = _lane[_at]
 		left -= d
 		_at += 1
-	global_position = Vector3(p.x, 0.1, p.y)
 	var target_yaw := atan2(-heading.x, -heading.z)  # the car's nose is -Z
-	rotation = Vector3(0, lerp_angle(rotation.y, target_yaw, clampf(delta * 10.0, 0.0, 1.0)), 0)
+	# Placed and turned in one go: every change moves all the car's parts.
+	global_transform = Transform3D(Basis(Vector3.UP, lerp_angle(rotation.y, target_yaw, clampf(delta * 10.0, 0.0, 1.0))), Vector3(p.x, 0.1, p.y))
 
 
 func _physics_process(delta: float) -> void:

@@ -46,7 +46,7 @@ func start_fire(p_world, near: Vector3) -> bool:
 	world = p_world
 	kind = "fire"
 	var city: City = world.city
-	var options: Array = city.buildings_near(near, 220.0).filter(func(b) -> bool: return b["h"] > 10.0 and b["rect"].get_center().distance_to(Vector2(near.x, near.z)) > 50.0)
+	var options: Array = city.standing_near(near, 220.0).filter(func(b) -> bool: return b["h"] > 10.0 and b["rect"].get_center().distance_to(Vector2(near.x, near.z)) > 50.0)
 	if options.is_empty():
 		return false
 	var b: Dictionary = options[randi() % options.size()]

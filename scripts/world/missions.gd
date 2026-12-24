@@ -359,6 +359,8 @@ func _begin_mission() -> void:
 	var act: Array = ACTS.get(int(m["act"]), ["", ""])
 	if step == 0:
 		world.hud.show_banner("%s: %s" % [act[0], str(m["title"]).to_upper()], Color("#ff9a6a"))
+		if world.player and is_instance_valid(world.player) and not world.player.dead:
+			world.player.heal(world.player.max_hp)   # start fresh, not half beaten
 	# Some missions set the mood: Star City under a storm at dusk.
 	if m.has("weather"):
 		world.day_night.set_weather(str(m["weather"]))
@@ -622,10 +624,8 @@ func _where(at: String) -> Vector3:
 func _rooftop_near(pos: Vector3) -> Vector3:
 	var best := Vector3.INF
 	var best_d := 400.0
-	for b in world.city.buildings:
+	for b in world.city.roofs_near(pos, 400.0, 14.0, 70.0):
 		var h: float = b["h"]
-		if h < 14.0 or h > 70.0:
-			continue
 		var c: Vector2 = (b["rect"] as Rect2).get_center()
 		var d := c.distance_to(Vector2(pos.x, pos.z))
 		if d < best_d:
@@ -687,7 +687,7 @@ func _spawn_trapped(at: Vector3, n: int) -> void:
 	trapped.clear()
 	for k in n:
 		var ang := k * TAU / n
-		var pos: Vector3 = world.city.snap_to_road(at + Vector3(cos(ang) * 12.0, 0, sin(ang) * 12.0)) + Vector3.UP * 0.5
+		var pos: Vector3 = world.city.near_road(at + Vector3(cos(ang) * 12.0, 0, sin(ang) * 12.0)) + Vector3.UP * 0.5
 		var c: Actor = world.population.spawn_civilian(pos)
 		c.brain = null
 		c.set_meta("pinned", true)
@@ -743,7 +743,7 @@ func _spawn_foes(s: Dictionary, at: Vector3) -> void:
 	foes.clear()
 	var center := at
 	if world.city.kind == "metro":
-		center = world.city.snap_to_road(center) + Vector3.UP * 0.5
+		center = world.city.near_road(center) + Vector3.UP * 0.5
 	for id in s["foes"]:
 		var pos := center + Vector3(randf_range(-6, 6), 0.5, randf_range(-6, 6))
 		var a: Actor
@@ -928,7 +928,7 @@ func on_arrive(place: String) -> void:
 			var ang := randf() * TAU
 			var pos := p + Vector3(cos(ang), 0, sin(ang)) * randf_range(40.0, 70.0)
 			if world.city.kind == "metro":
-				pos = world.city.snap_to_road(pos) + Vector3.UP * 0.5
+				pos = world.city.near_road(pos) + Vector3.UP * 0.5
 			var a := _spawn(str(n[0]), pos)
 			a.brain.detect = 45.0
 			a.grudges.clear()

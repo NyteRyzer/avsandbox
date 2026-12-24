@@ -27,7 +27,7 @@ func build() -> void:
 		var c: Vector2 = isl["center"]
 		var grid: Rect2 = isl["grid"]
 		# Four on rooftops...
-		var roofs: Array = city.buildings_near(Vector3(c.x, 0, c.y), City.HALF).filter(func(b) -> bool: return b["h"] > 12.0)
+		var roofs: Array = city.roofs_near(Vector3(c.x, 0, c.y), City.HALF, 12.0)
 		for k in 4:
 			if roofs.is_empty():
 				break
@@ -46,7 +46,7 @@ func build() -> void:
 		if spots.size() < TOTAL:
 			spots.append(e)
 	# Top up with more rooftops if the map has fewer islands.
-	var all_roofs: Array = city.buildings_near(Vector3(0, 0, 150), 4000.0).filter(func(b) -> bool: return b["h"] > 12.0)
+	var all_roofs: Array = city.roofs_near(Vector3(0, 0, 150), 4000.0, 12.0)
 	var guard := 0
 	while spots.size() < TOTAL and not all_roofs.is_empty() and guard < 400:
 		guard += 1

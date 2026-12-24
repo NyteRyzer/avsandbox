@@ -482,7 +482,6 @@ func _process(delta: float) -> void:
 		status.append("SWIMMING")
 	if p.held_prop:
 		status.append("CARRYING")
-	status_label.text = "  ".join(status)
 
 	var d: Dictionary = p.def
 	ability_labels[0].text = "[LMB]  " + Abilities.describe(d["primary"]) + _cd(p, "primary")
@@ -528,16 +527,15 @@ func _process(delta: float) -> void:
 		ability_labels[5].text = "[R]  " + str(u.get("name", "Ultimate")) + "   READY!"
 	else:
 		ability_labels[5].text = "[R]  %s   %d%%" % [u.get("name", "Ultimate"), int(p.ult)]
-	ability_labels[5].add_theme_color_override("font_color", UITheme.ACCENT if p.ult >= 100.0 or p.ult_active else UITheme.DIM)
+	_tint(ability_labels[5], UITheme.ACCENT if p.ult >= 100.0 or p.ult_active else UITheme.DIM)
 	if p.civilian:
 		ability_labels[2].text = "[T]  Suit up as " + str(p.suit_def.get("alias", ""))
-		ability_labels[2].add_theme_color_override("font_color", UITheme.ACCENT)
 		ability_labels[3].text = "In civilian clothes: no powers"
 		ability_labels[4].text = "[Shift]  Sprint   ·   [V] Dodge"
 		ability_labels[5].text = "[R]  " + str(u.get("name", "Ultimate")) + "   (suit up first)"
 	elif Suitup.can_change(p):
 		ability_labels[4].text += "   ·   [T] Civilian clothes"
-	ability_labels[2].add_theme_color_override("font_color", UITheme.ACCENT if p.cooldowns["special"] <= 0.0 and p.energy >= Abilities.special_cost(d["special"]) else UITheme.DIM)
+	_tint(ability_labels[2], UITheme.ACCENT if p.civilian or p.cooldowns["special"] <= 0.0 and p.energy >= Abilities.special_cost(d["special"]) else UITheme.DIM)
 	_update_ability_bar(p, d)
 	move_hint.text = ability_labels[4].text
 
@@ -549,26 +547,27 @@ func _process(delta: float) -> void:
 	var h: float = world.day_night.hour
 	clock_label.text = "%02d:%02d  ·  %s" % [int(h), int(fmod(h, 1.0) * 60.0), world.day_night.weather.capitalize()]
 
-	mission_label.text = world.missions.tracker()
+	var log_text: String = world.missions.tracker()
 	var crisis_text: String = world.crisis.tracker() if world.crisis else ""
 	if crisis_text != "":
-		mission_label.text = crisis_text + ("\n\n" + mission_label.text if mission_label.text != "" else "")
+		log_text = crisis_text + ("\n\n" + log_text if log_text != "" else "")
 	if world.street_crime.mugger:
-		mission_label.text = "MUGGING: stop him! %ds\n\n" % int(world.street_crime.time_left) + mission_label.text
+		log_text = "MUGGING: stop him! %ds\n\n" % int(world.street_crime.time_left) + log_text
 	var personal: String = world.char_missions.tracker() if not world.missions.story_focus() else ""
 	if personal != "":
-		mission_label.text = personal + ("\n\n" + mission_label.text if mission_label.text != "" else "")
+		log_text = personal + ("\n\n" + log_text if log_text != "" else "")
 	if world.waypoint != Vector3.INF:
 		var wd := Vector2(world.waypoint.x - p.global_position.x, world.waypoint.z - p.global_position.z).length()
-		mission_label.text += "\nWaypoint: %d m" % int(wd)
+		log_text += "\nWaypoint: %d m" % int(wd)
 	if world.race.active:
-		mission_label.text = world.race.tracker() + "\n\n" + mission_label.text
+		log_text = world.race.tracker() + "\n\n" + log_text
 	if world.survival.active:
-		mission_label.text = world.survival.tracker() + "\n\n" + mission_label.text
+		log_text = world.survival.tracker() + "\n\n" + log_text
 	if world.boss_rush.active:
-		mission_label.text = world.boss_rush.tracker() + "\n\n" + mission_label.text
+		log_text = world.boss_rush.tracker() + "\n\n" + log_text
 	if not world.missions.story_focus():
-		mission_label.text += "\n\nCHALLENGES\n" + world.challenges.tracker()
+		log_text += "\n\nCHALLENGES\n" + world.challenges.tracker()
+	mission_label.text = log_text
 	var ev: Dictionary = world.events.active
 	if ev.is_empty():
 		event_label.text = ""
@@ -590,11 +589,19 @@ func _process(delta: float) -> void:
 	style_label.modulate.a = clampf(world.style.points / 20.0, 0.0, 1.0) if st != "" else 0.0
 	_update_boss(p)
 	if p.blocking:
-		status_label.text += "  BLOCKING"
+		status.append("BLOCKING")
 	if p.lock_target:
-		status_label.text += "  LOCKED ON"
+		status.append("LOCKED ON")
 	if world.team_bonus != "":
-		status_label.text += "  TEAM-UP: " + str(world.team_bonus).to_upper()
+		status.append("TEAM-UP: " + str(world.team_bonus).to_upper())
+	status_label.text = "  ".join(status)
+
+
+## Recolours a label only when the colour changes: telling the theme makes
+## Godot lay the whole panel out again.
+func _tint(l: Label, c: Color) -> void:
+	if not l.has_theme_color_override("font_color") or l.get_theme_color("font_color") != c:
+		l.add_theme_color_override("font_color", c)
 
 
 func _update_ability_bar(p: Actor, d: Dictionary) -> void:
@@ -639,8 +646,7 @@ func _cd(p: Actor, slot: String) -> String:
 
 
 func _update_target(p: Actor) -> void:
-	target_label.text = ""
-	target_bar.visible = false
+	var looking_at := ""
 	# hint_label already holds this frame's [G] prompt; lift/throw hints only
 	# show when there's nothing to interact with.
 	var cam: Camera3D = world.cam.camera
@@ -656,11 +662,12 @@ func _update_target(p: Actor) -> void:
 			tag = "  (ally)"
 		elif a.is_hostile_to(p):
 			tag = "  (hostile)"
-		target_label.text = a.display_name + tag
-		target_label.add_theme_color_override("font_color", Color("#ff8080") if tag == "  (hostile)" else (Color("#9fd0ff") if tag != "" else Color.WHITE))
-		target_bar.visible = true
+		looking_at = a.display_name + tag
+		_tint(target_label, Color("#ff8080") if tag == "  (hostile)" else (Color("#9fd0ff") if tag != "" else Color.WHITE))
 		target_bar.max_value = a.max_hp
 		target_bar.value = a.hp
+	target_label.text = looking_at
+	target_bar.visible = looking_at != ""
 	if hint_label.text != "":
 		return
 	if p.strength and p.held_prop == null:

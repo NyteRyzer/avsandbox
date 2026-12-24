@@ -709,7 +709,8 @@ func _move_body(delta: float) -> void:
 			if in_jump and is_on_floor():
 				slide_t = 0.0  # jump out of a slide keeps the speed
 		# Ledges: jump at a wall, or reach for one in mid-air.
-		if parkour and _mantle_t < 0.0 and in_move.length() > 0.5 and held_prop == null:
+		# (Anyone can haul themselves out of the water onto a dock.)
+		if (parkour or swimming) and _mantle_t < 0.0 and in_move.length() > 0.5 and held_prop == null:
 			if (in_jump and is_on_floor()) or (not is_on_floor() and is_on_wall() and velocity.y < 6.0):
 				if _try_mantle(3.2 if is_on_floor() else 2.4):
 					return
@@ -1486,6 +1487,8 @@ func add_ult(amount: float) -> void:
 
 
 func heal(amount: float) -> void:
+	if boss:
+		amount *= 0.35   # life drains shouldn't undo the whole fight
 	hp = minf(max_hp, hp + amount)
 
 

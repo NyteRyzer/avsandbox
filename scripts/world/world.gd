@@ -430,7 +430,11 @@ func _process(delta: float) -> void:
 		day_night.indoors = inside != ""
 		population.enabled = inside == "" and not ship.piloted
 		events.enabled = inside == "" and city.kind in ["metro", "western"]
-		door = _nearest_door()
+		_door_t -= delta
+		if _door_t <= 0.0 or not _door_there() or _door_from.distance_squared_to(player.global_position) > 1.0:
+			_door_t = 0.1
+			_door_from = player.global_position
+			door = _nearest_door()
 		var storm := "#ffe48a" if city.kind == "speedforce" else ("#ff3a4a" if city.kind == "antimatter" or city.spec.get("antimatter_storm", false) else "")
 		if storm != "" and inside == "" and randf() < delta * 1.5:
 			var c := player.global_position
@@ -471,6 +475,18 @@ func place_name(p: Vector3) -> String:
 
 
 # --- Doors, interiors and travel ---------------------------------------------
+
+var _door_t := 0.0
+var _door_from := Vector3.INF
+
+
+## Whatever the last look round found hasn't been freed since.
+func _door_there() -> bool:
+	for key in ["actor", "prop"]:
+		if door.has(key) and not is_instance_valid(door[key]):
+			return false
+	return true
+
 
 func _nearest_door() -> Dictionary:
 	if ship.piloted or player.dead:
@@ -586,6 +602,7 @@ func interact() -> void:
 	if carrying:
 		_drop_carried()
 		return
+	door = _nearest_door()   # right now, not a moment ago
 	if not door.is_empty():
 		use_door(door)
 	elif inside == "" and _can_run_between_worlds():

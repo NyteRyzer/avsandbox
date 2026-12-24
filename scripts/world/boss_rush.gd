@@ -84,7 +84,7 @@ func _next() -> void:
 	var p: Actor = world.player
 	var at := p.global_position + p.forward() * 10.0
 	if world.city.kind == "metro":
-		at = world.city.snap_to_road(at) + Vector3.UP * 0.5
+		at = world.city.near_road(at) + Vector3.UP * 0.5
 	var b: Actor = world.missions._spawn(id, at)
 	b.make_boss(2.2 + stage * 0.3)
 	b.display_name = b.display_name + " (BOSS)"

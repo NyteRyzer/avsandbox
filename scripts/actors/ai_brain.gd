@@ -14,6 +14,10 @@ var target: Actor = null
 var _think := 0.0
 var _wander_dir := Vector3.ZERO
 var _wander_t := 0.0
+var _walk_t := 0.0
+var _along := 0.0                # which way along the street they are walking (1 or -1)
+var _cross_t := 0.0              # crossing to the other pavement
+var _cross_dir := Vector3.ZERO
 var _flee_t := 0.0
 var _flee_from := Vector3.ZERO
 var _strafe := 1.0
@@ -244,16 +248,84 @@ func _follow(a: Actor, leader: Actor) -> void:
 	home = leader.global_position
 
 
+const PAVEMENT := Streets.KERB + 2.0
+
+
+## The way along the pavement of whatever street this is, so people follow its
+## bends and go round corners. Zero away from the streets (parks, rooms).
+func _street_dir(a: Actor) -> Vector3:
+	if a.world == null or a.world.inside != "" or a.global_position.y > 2.5:
+		return Vector3.ZERO
+	var streets: Streets = a.world.city.streets_near(a.global_position)
+	if streets == null:
+		return Vector3.ZERO
+	var p := Vector2(a.global_position.x, a.global_position.z)
+	var hit := streets.nearest(p)
+	if hit["distance"] > PAVEMENT + 6.0:
+		return Vector3.ZERO
+	var d: Vector2 = hit["dir"]
+	if _along == 0.0:
+		_along = 1.0 if randf() < 0.5 else -1.0
+	elif Vector2(_wander_dir.x, _wander_dir.z).length() > 0.5:
+		# Streets have their own idea of forwards: keep going the way we were.
+		var going := d.dot(Vector2(_wander_dir.x, _wander_dir.z))
+		if absf(going) > 0.3:
+			_along = signf(going)
+	var side := Streets.right_of(d)
+	var off := (p - (hit["point"] as Vector2)).dot(side)
+	var s := 1.0 if off >= 0.0 else -1.0
+	var pull := clampf((s * PAVEMENT - off) * 0.6, -1.5, 1.5)
+	var way := (d * _along + side * pull).normalized()
+	_cross_dir = Vector3(-side.x * s, 0, -side.y * s)
+	return Vector3(way.x, 0, way.y)
+
+
+## A stroll: along the pavement, now and then stopping, turning back or
+## crossing the road.
+func _stroll(a: Actor, delta: float, speed: float) -> bool:
+	if _cross_t > 0.0:
+		_cross_t -= delta
+		a.in_move = _cross_dir * speed * 1.4
+		a.face_dir = _cross_dir
+		if a.is_on_wall():
+			_cross_t = 0.0
+		return true
+	_walk_t -= delta
+	if _walk_t <= 0.0:
+		_walk_t = randf_range(0.2, 0.35)
+		var way := _street_dir(a)
+		if way == Vector3.ZERO:
+			_along = 0.0
+			return false
+		if a.is_on_wall():
+			_wander_dir = -way
+			_walk_t = 1.5
+		else:
+			_wander_dir = way
+	elif _along == 0.0:
+		return false
+	_wander_t -= delta
+	if _wander_t <= 0.0:
+		_wander_t = randf_range(5.0, 12.0)
+		var to_home := home - a.global_position
+		if randf() < 0.1 or Vector2(to_home.x, to_home.z).length() > leash and to_home.dot(_wander_dir) < 0.0:
+			_wander_dir = -_wander_dir
+		elif randf() < 0.08:
+			# Straight over, from this pavement to the other one.
+			_cross_t = PAVEMENT * 2.0 / maxf(6.5 * a.speed_mult * speed * 1.4, 0.5)
+	a.in_move = Vector3.ZERO if _wander_t > 10.5 else _wander_dir * speed
+	a.face_dir = _wander_dir
+	return true
+
+
 func _wander(a: Actor, delta: float, speed: float) -> void:
+	if not a.flying and _stroll(a, delta, speed):
+		return
 	_wander_t -= delta
 	if _wander_t <= 0.0 or a.is_on_wall():
 		_wander_t = randf_range(3.0, 7.0)
 		var ang := randf() * TAU
 		_wander_dir = Vector3(cos(ang), 0, sin(ang))
-		# Stick to the street grid most of the time.
-		if randf() < 0.75:
-			var axes := [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]
-			_wander_dir = axes[randi() % 4]
 		var to_home := home - a.global_position
 		to_home.y = 0
 		if to_home.length() > leash:

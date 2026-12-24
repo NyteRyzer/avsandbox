@@ -169,7 +169,9 @@ func travel_to_objective(to: Vector3) -> void:
 	dir.y = 0.0
 	var at: Vector3 = to + (dir.normalized() * 30.0 if dir.length() > 1.0 else Vector3.ZERO)
 	if world.city.kind == "metro":
-		at = world.city.snap_to_road(at)
+		var road: Vector3 = world.city.snap_to_road(at)
+		# Out of town the nearest street can be a kilometre away over water.
+		at = road if Vector2(road.x - to.x, road.z - to.z).length() < 90.0 else to
 	FX.flash(world, world.player.chest(), Color("#a0d0ff"), 2.0, 0.3)
 	world.teleport_player(at + Vector3.UP * 0.5)
 	world.notify("Fast travel: objective", Color("#a0d0ff"))
