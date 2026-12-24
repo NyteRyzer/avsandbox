@@ -9,6 +9,7 @@ const DAY_TOP := Color("#2f6fbf")
 const DAY_HORIZON := Color("#b4cbe0")
 const DUSK_HORIZON := Color("#e08a4a")
 
+var lamps: LampLights
 var hour := 10.0
 var day_minutes := 16.0
 var frozen := false
@@ -100,6 +101,8 @@ func _ready() -> void:
 	snow.initial_velocity_max = 4.0
 	snow.emitting = false
 	add_child(snow)
+	lamps = LampLights.new()
+	add_child(lamps)
 	add_to_group("settings_listeners")
 	apply_quality()
 	_apply()
@@ -189,6 +192,8 @@ func _process(delta: float) -> void:
 			_flash_t = 0.25
 			Sfx.play("explosion", null, -12.0, 0.3)
 	_flash_t = maxf(0.0, _flash_t - delta)
+	if follow and is_instance_valid(follow):
+		lamps.update(delta, city, follow.global_position, 0.0 if indoors else 1.0 - daylight())
 	_apply()
 
 
@@ -214,7 +219,7 @@ func _apply() -> void:
 		var night_h := fmod(hour + 6.0, 24.0)  # 18:00 -> 0, 06:00 -> 12
 		sun.rotation = Vector3(-night_h / 12.0 * PI, deg_to_rad(-30.0), 0)
 		sun.light_color = Color(0.62, 0.68, 0.85)
-		sun.light_energy = 0.14
+		sun.light_energy = 1.5 * (1.0 - day)
 		sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	var top := NIGHT_TOP.lerp(DAY_TOP, day)
 	var horizon := NIGHT_HORIZON.lerp(DAY_HORIZON, day).lerp(DUSK_HORIZON, dusk * 0.7)
@@ -258,7 +263,7 @@ func _apply() -> void:
 	# Below the horizon it is all haze, or a dark band shows past the sea.
 	sky_mat.ground_bottom_color = horizon if city and city.kind == "metro" else top.darkened(0.5)
 	env.ambient_light_color = horizon.lerp(Color(0.5, 0.53, 0.6), 0.5)
-	env.ambient_light_energy = lerpf(0.3, 0.75, day) + (2.0 if _flash_t > 0.0 else 0.0)
+	env.ambient_light_energy = 0.75 + 5.25 * pow(1.0 - day, 3.0) + (2.0 if _flash_t > 0.0 else 0.0)
 	env.fog_light_color = horizon
 	var view: float = Game.settings["view_distance"]
 	env.fog_density = (0.006 if _effective() == "fog" else (0.003 if overcast else 0.0007)) * (1200.0 / maxf(300.0, view)) * float(spec.get("haze", island_look.get("haze", 1.0))) * (1.0 - space_t * 0.85)

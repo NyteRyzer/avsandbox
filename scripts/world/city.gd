@@ -78,6 +78,7 @@ var terrain: Terrain             # the land around the cities (present-day layou
 var highway_mat: ShaderMaterial
 var _rail_mat: StandardMaterial3D
 var _water_mat: ShaderMaterial
+var lamp_spots := {}             # city -> where its streetlamps shine from
 var tree_spots := PackedVector3Array()   # every plant on the streets
 var _plants: Dictionary = {}     # plant kind -> transforms, planted at the end
 var _mesh_sets: Dictionary = {}  # [mesh, material] -> transforms
@@ -359,6 +360,11 @@ func roofs_near(p: Vector3, radius: float, low := 0.0, high := INF) -> Array:
 			towers[Vector2i((b["rect"] as Rect2).get_center())] = true
 	return near.filter(func(b) -> bool: return b["h"] >= low and b["h"] <= high and not b.get("upper", false) \
 		and not towers.has(Vector2i((b["rect"] as Rect2).get_center())))
+
+
+## The streetlamps of the city this is in.
+func lamps_near(p: Vector3) -> PackedVector3Array:
+	return lamp_spots.get(district_index(p), PackedVector3Array())
 
 
 ## 0 = full daylight, 1 = deep night. Lights windows and streetlamps.
@@ -1548,6 +1554,9 @@ func _dress_streets(index: int, streets: Streets) -> void:
 				add_box(Vector3(p.x, 3.5, p.y), Vector3(0.2, 7.0, 0.2), pole, false, yaw)
 				add_box(Vector3(arm.x, 7.0, arm.y), Vector3(2.4, 0.13, 0.2), pole, false, yaw)
 				add_box(Vector3(arm.x - out.x, 6.88, arm.y - out.y), Vector3(0.8, 0.14, 0.4), _lamp_mat, false, yaw)
+				if not lamp_spots.has(index):
+					lamp_spots[index] = PackedVector3Array()
+				lamp_spots[index].append(_fp(Vector3(arm.x - out.x, 6.88, arm.y - out.y)))
 		elif not ruined and not rural and streets.adj[e["a"]].size() + streets.adj[e["b"]].size() > 0:
 			var t := 16.0
 			while t < length - 14.0:

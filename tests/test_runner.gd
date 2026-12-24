@@ -28,7 +28,7 @@ func _ready() -> void:
 			get_tree().quit(1 if _failed > 0 else 0)
 			return
 	for test in ["test_roster_is_valid", "test_roster_has_both_sides", "test_ability_defaults_cover_roster",
-			"test_factions", "test_city_is_deterministic", "test_rig_body", "test_facades", "test_drone_model", "test_streets"]:
+			"test_factions", "test_city_is_deterministic", "test_rig_body", "test_facades", "test_drone_model", "test_streets", "test_render_scale"]:
 		_current = test
 		call(test)
 	if "quick" in OS.get_cmdline_user_args():      # just the ones that need no world
@@ -128,6 +128,17 @@ func test_ability_defaults_cover_roster() -> void:
 	for c in Game.roster:
 		check(Abilities.cooldown(c["primary"]) >= 0.0, c["id"] + " primary cooldown")
 		check(Abilities.special_cost(c["special"]) > 0.0, c["id"] + " special cost")
+
+
+func test_render_scale() -> void:
+	var was: float = Game.settings["graphics"]
+	Game.settings["graphics"] = 1.0
+	check(Game.render_scale(Vector2(1600, 900)) == 1.0, "an ordinary window is drawn in full")
+	var s: float = Game.render_scale(Vector2(3024, 1964))
+	check(s < 0.55 and s >= 0.4, "a Retina screen is drawn smaller and scaled up (%.2f)" % s)
+	Game.settings["graphics"] = 3.0
+	check(Game.render_scale(Vector2(3024, 1964)) > s, "higher graphics settings draw more pixels")
+	Game.settings["graphics"] = was
 
 
 func test_factions() -> void:
@@ -609,6 +620,16 @@ func test_getting_there() -> void:
 	inc._tick_falling(0.016)
 	check(inc.dropped == 1 and inc.failed, "a rescue ends even if the person falling is gone")
 	inc.free()
+	# Streetlamps light the street at night, and are off by day.
+	var hour: float = world.day_night.hour
+	world.day_night.hour = 23.0
+	var lit := func() -> int: return world.day_night.lamps._lights.filter(func(l) -> bool: return l.visible and l.light_energy > 0.5).size()
+	await _until(func() -> bool: return lit.call() >= 3, 200)
+	check(lit.call() >= 3, "streetlamps light the street at night (%d)" % lit.call())
+	world.day_night.hour = 12.0
+	await _until(func() -> bool: return lit.call() == 0, 200)
+	check(lit.call() == 0, "and are off by day")
+	world.day_night.hour = hour
 	# The minimap's ground is only redrawn when you have gone somewhere.
 	var drawn: Vector2 = world.hud.minimap._anchor
 	world.player.global_position += Vector3(20, 0, 0)
@@ -975,6 +996,11 @@ func test_combat_extras() -> void:
 	await get_tree().process_frame
 	await _until(func() -> bool: return world.door.get("interior", "") == "takedown", 60)
 	check(world.door.get("interior", "") == "takedown", "a beaten enemy offers a takedown")
+	# A guard raised at the last instant (a parry) must not undo it.
+	foe.face_dir = Vector3(0, 0, 1)
+	foe.rotation.y = PI
+	foe.blocking = true
+	foe._block_start = Time.get_ticks_msec() / 1000.0
 	world.interact()
 	await _frames(5)
 	Game.end_slowmo()
@@ -2342,6 +2368,7 @@ func test_cinematics() -> void:
 	world.qte.press("interact")
 	await _idle(2)
 	check(world.cutscene.active, "the finisher is a cutscene")
+	b.invuln_t = 30.0   # guarding at the wrong moment must not undo it
 	world.cutscene.skip()
 	await _idle(4)
 	check(b.dead, "the finisher takes the boss down")

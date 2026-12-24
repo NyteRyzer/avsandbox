@@ -1449,6 +1449,17 @@ func _stagger_now() -> void:
 
 
 
+## A killing blow: guarding, shields and moments of invulnerability can't stop it.
+func finish_off(source: Actor, knock: Vector3) -> void:
+	invuln_t = 0.0
+	field_t = 0.0
+	shield_t = 0.0
+	blocking = false
+	take_damage(hp + 50.0, source, "", knock)
+	if not dead:
+		_raw_damage(hp + 50.0, source)
+
+
 func _raw_damage(amount: float, source: Actor) -> void:
 	if dead:
 		return

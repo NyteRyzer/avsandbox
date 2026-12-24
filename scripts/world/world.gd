@@ -897,8 +897,11 @@ func takedown(o: Actor) -> void:
 	FX.flash(self, o.chest(), color, 1.5, 0.3, 0.7)
 	FX.ring(self, o.chest(), color, 3.0, 0.4, to.normalized())
 	# A reeling boss loses a fifth of its health; anyone else goes down.
-	var dmg := o.max_hp * 0.2 if o.boss and o.hp > o.max_hp * 0.1 else o.hp + 50.0
-	o.take_damage(dmg, player, "", to.normalized() * 14.0 + Vector3.UP * 10.0)
+	var knock := to.normalized() * 14.0 + Vector3.UP * 10.0
+	if o.boss and o.hp > o.max_hp * 0.1:
+		o.take_damage(o.max_hp * 0.2, player, "", knock)
+	else:
+		o.finish_off(player, knock)
 	o.model.tumble(16.0)
 	style.add(10, "takedown")
 	Game.add_score(25)

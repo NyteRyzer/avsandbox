@@ -66,8 +66,39 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	load_roster()
 	setup_input()
+	if OS.has_feature("macos"):
+		settings["graphics"] = 1.0   # most Macs have built-in graphics; the Settings menu can raise it
 	load_settings()
+	_fit_window()
+	get_tree().root.size_changed.connect(_fit_resolution)
 	apply_settings()
+
+
+## Window sizes are in real pixels, so on a Retina (or 4K) screen the usual
+## window would come up tiny: open at most of the screen instead.
+func _fit_window() -> void:
+	if DisplayServer.get_name() == "headless" or settings["fullscreen"] or DisplayServer.screen_get_scale() < 1.5:
+		return
+	var area := DisplayServer.screen_get_usable_rect()
+	var size := Vector2i(Vector2(area.size) * 0.85)
+	DisplayServer.window_set_size(size)
+	DisplayServer.window_set_position(area.position + (area.size - size) / 2)
+
+
+## How many pixels the 3D world is drawn with, by the Graphics setting. A
+## Retina screen has four times the pixels of an ordinary one; drawing every
+## effect in all of them crawls, so the picture is drawn smaller and sharpened.
+const PIXELS := [1280.0 * 720.0, 1600.0 * 900.0, 1920.0 * 1080.0, 2560.0 * 1440.0]
+
+func render_scale(size: Vector2) -> float:
+	return clampf(sqrt(PIXELS[clampi(int(settings["graphics"]), 0, 3)] / maxf(size.x * size.y, 1.0)), 0.4, 1.0)
+
+
+func _fit_resolution() -> void:
+	var root := get_tree().root
+	root.scaling_3d_scale = render_scale(Vector2(root.size))
+	if RenderingServer.get_rendering_device() != null:
+		root.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if root.scaling_3d_scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
 
 
 func _process(delta: float) -> void:
@@ -460,5 +491,6 @@ func apply_settings() -> void:
 		var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if settings["fullscreen"] else DisplayServer.WINDOW_MODE_WINDOWED
 		if DisplayServer.window_get_mode() != mode:
 			DisplayServer.window_set_mode(mode)
+	_fit_resolution()
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, settings["volume"])))
 	get_tree().call_group("settings_listeners", "on_settings_changed")

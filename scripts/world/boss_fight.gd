@@ -320,7 +320,7 @@ func _finish_them() -> void:
 	var done := func(_skipped: bool) -> void:
 		if is_instance_valid(b) and not b.dead:
 			var dir := (b.global_position - p.global_position).normalized()
-			b.take_damage(b.hp + 10.0, p, "", dir * 20.0 + Vector3.UP * 12.0)
+			b.finish_off(p, dir * 20.0 + Vector3.UP * 12.0)
 			b.model.tumble(16.0)
 			FX.burst_lines(world, b.chest(), Color("#ffd23a"), 4.0, 20)
 			FX.shockwave(world, b.global_position, Color("#ffffff"), 10.0)
