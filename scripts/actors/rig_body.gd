@@ -266,7 +266,8 @@ static func _skin_mat(look: Dictionary, sex: String) -> ShaderMaterial:
 		m.set_shader_parameter(k, MEASURE[sex][k])
 	# Skin colours are absolute in a look; the light texture averages this tone.
 	var skin := Color(str(look.get("skin", "#e0ac86")))
-	var base := Color("#dcae8c")
+	# Deep tones need the texture's own warmth taken out, or they go nearly black.
+	var base := Color("#b07c58").lerp(Color("#d6a684"), smoothstep(0.3, 0.65, skin.get_luminance()))
 	m.set_shader_parameter("skin_tint", Color(skin.r / base.r, skin.g / base.g, skin.b / base.b))
 	var cover := {"sleeve": -1.0, "leg": 9.0, "foot": 0.0, "hand": 9.0}
 	for piece in wardrobe(look):
