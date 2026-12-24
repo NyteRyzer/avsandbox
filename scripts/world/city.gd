@@ -92,6 +92,7 @@ var roofs: Dictionary = {}
 var subways: Array = []          # {name, pos, island}
 var parks: Array = []            # green blocks, for the maps: outlines
 var points: Array = []           # interactive street things, for the map: {kind, pos}       # room id -> where its elevator comes out on the roof
+var room_people: Dictionary = {}     # room id -> who is in it: [{pos, yaw, kind}]
 var interior_slots: Dictionary = {}  # room id -> {origin, yaw}: rooms built inside their buildings
 var islands: Array = []          # {name, center: Vector2, land: Rect2, grid: Rect2, style}
 var bridges: Array[Rect2] = []
@@ -1356,13 +1357,17 @@ func _build_farm(rect: Rect2) -> void:
 		_tree(Vector3(rect.end.x - 6.0, 0, rect.position.y + 6.0))
 
 
-func _farmhouse(r: Rect2, m: Material) -> void:
-	_add_building(r, 6.0, m)
+func _farmhouse(r: Rect2, m: Material, room := "") -> void:
+	if room == "":
+		_add_building(r, 6.0, m)
+	else:
+		_hollow(r, room, 6.0, m)
 	var c := r.get_center()
 	var roof := _plain(Color("#5a3a2a"))
 	add_box(Vector3(c.x, 7.2, c.y - r.size.y * 0.22), Vector3(r.size.x + 1.0, 0.4, r.size.y * 0.6), roof, false, 0.0)
 	add_box(Vector3(c.x, 8.0, c.y), Vector3(r.size.x + 1.0, 1.6, r.size.y * 0.35), roof, false)
-	add_box(Vector3(c.x, 1.0, r.position.y - 1.5), Vector3(r.size.x, 0.2, 3.0), _trunk_mat)
+	if room == "":
+		add_box(Vector3(c.x, 1.0, r.position.y - 1.5), Vector3(r.size.x, 0.2, 3.0), _trunk_mat)
 
 
 func _red_barn(r: Rect2) -> void:
@@ -1640,8 +1645,8 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 				# The Arrowbike, parked outside.
 				_put_parked("bike", Transform3D(Basis(Vector3.UP, PI * 0.5), front + Vector3(9.0, -0.4, 1.0)))
 			"scpd":
-				_add_building(rect.grow(-8.0), 26.0, facade_mats[0][2])
-				_add_landmark("SCPD", front, district)
+				_hollow(rect.grow(-8.0), "scpd", 26.0, facade_mats[0][2])
+				_add_landmark("SCPD", front, district, "scpd")
 			"star_labs":
 				_star_labs(base)
 				_add_landmark("S.T.A.R. Labs", Vector3(bc.x, 0.5, bc.y - 30.0), district, "star_labs")
@@ -1679,7 +1684,7 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 				_gothic_crown(wr, 260.0 * float(spec.get("height", 1.0)), facade_mats[4][1])
 				_add_landmark("Wayne Tower", front, district, "batcave")
 			"gcpd":
-				_add_building(rect.grow(-8.0), 34.0, facade_mats[4][2])
+				_hollow(rect.grow(-8.0), "gcpd", 34.0, facade_mats[4][2])
 				# The Bat-Signal and its beam into the clouds
 				add_box(base + Vector3(0, 36, 0), Vector3(3.0, 2.4, 3.0), _steel_mat)
 				add_box(base + Vector3(0, 37.6, 0), Vector3(2.6, 0.2, 2.6), _plain(Color("#fff2c0"), 0.2, 4.0), false)
@@ -1694,7 +1699,7 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 				bm.cull_mode = BaseMaterial3D.CULL_DISABLED
 				var tilt := Basis(Vector3.RIGHT, -0.35)
 				_mesh_instance(beam, Transform3D(tilt, base + Vector3(0, 38, 0) + tilt * Vector3(0, 160, 0)), bm)
-				_add_landmark("GCPD", front, district)
+				_add_landmark("GCPD", front, district, "gcpd")
 			"arkham":
 				var ar := rect.grow(-6.0)
 				_hollow(ar, "arkham", 16.0, facade_mats[4][0])
@@ -1757,15 +1762,15 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 					add_box(sp + Vector3(0, 23.0, 0), Vector3(3.6, 1.0, 3.6), _plain(Color("#ff7a2a"), 0.4, 2.5), false)
 				_add_landmark("Keystone Steel Mill", front, district)
 			"flash_museum":
-				_add_building(rect.grow(-10.0), 16.0, _plain(Color("#d8ccb0")))
+				_hollow(rect.grow(-10.0), "flash_museum", 16.0, _plain(Color("#d8ccb0")))
 				for k in 6:
 					add_box(Vector3(rect.position.x + 14.0 + k * 7.2, 7.0, rect.position.y + 9.0), Vector3(1.4, 14.0, 1.4), _plain(Color("#f0ead8")))
 				add_box(Vector3(bc.x, 18.0, rect.position.y + 10.0), Vector3(8.0, 4.0, 0.4), _plain(Color("#ffd23a"), 0.3, 2.5), false)
-				_add_landmark("Flash Museum", front, district)
+				_add_landmark("Flash Museum", front, district, "flash_museum")
 			"daily_planet":
 				var dp := rect.grow(-14.0)
 				var dh := 190.0 * float(spec.get("height", 1.0))
-				_add_building(dp, dh, facade_mats[7][0])
+				_hollow(dp, "daily_planet", dh, facade_mats[7][0])
 				_gothic_crown(dp, dh, facade_mats[7][1])
 				var globe := SphereMesh.new()
 				globe.radius = 11.0
@@ -1775,7 +1780,7 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 				ring.inner_radius = 12.0
 				ring.outer_radius = 13.0
 				_mesh_instance(ring, Transform3D(Basis(Vector3.FORWARD, 0.4), base + Vector3(0, dh + 20.0, 0)), _plain(Color("#f0d070"), 0.3, 1.2))
-				_add_landmark("The Daily Planet", front, district)
+				_add_landmark("The Daily Planet", front, district, "daily_planet")
 			"lexcorp":
 				_tower(rect.grow(-14.0), 220.0 * float(spec.get("height", 1.0)), _glass_mats[7], Color("#7aff7a"))
 				_add_landmark("LexCorp Tower", front, district)
@@ -1788,20 +1793,20 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 				add_box(Vector3(bc.x, 13.0, bc.y + 1.6), Vector3(6.0, 9.0, 0.3), _plain(Color("#9a2020"), 0.6), false)
 				_add_landmark("Centennial Park", Vector3(bc.x, 0.5, rect.position.y + 20.0), district)
 			"blue_valley_high":
-				_add_building(rect.grow(-6.0), 11.0, facade_mats[8][2])
-				_add_landmark("Blue Valley High", front, district)
+				_hollow(rect.grow(-6.0), "blue_valley_high", 11.0, facade_mats[8][2])
+				_add_landmark("Blue Valley High", front, district, "blue_valley_high")
 			"pit_stop":
-				_add_building(Rect2(rect.position + Vector2(14, 12), Vector2(34, 18)), 6.0, _plain(Color("#c83a2a")))
+				_hollow(Rect2(rect.position + Vector2(14, 12), Vector2(34, 18)), "pit_stop", 6.0, _plain(Color("#c83a2a")))
 				add_box(Vector3(bc.x, 8.5, rect.position.y + 11.5), Vector3(16.0, 2.0, 0.3), _plain(Color("#ffe060"), 0.4, 2.5), false)
-				_add_landmark("The Pit Stop", Vector3(bc.x, 0.5, rect.position.y + 6.0), district)
+				_add_landmark("The Pit Stop", Vector3(bc.x, 0.5, rect.position.y + 6.0), district, "pit_stop")
 			"whitmore_house":
-				_farmhouse(Rect2(rect.position + Vector2(18, 14), Vector2(24, 18)), _plain(Color("#e8e0cc")))
+				_farmhouse(Rect2(rect.position + Vector2(18, 14), Vector2(24, 18)), _plain(Color("#e8e0cc")), "whitmore_house")
 				add_box(Vector3(bc.x, 0.119, bc.y), Vector3(BLOCK - 2.0, 0.1, BLOCK - 2.0), _grass_mat, false)
-				_add_landmark("Courtney's House", Vector3(bc.x, 0.5, rect.position.y + 8.0), district)
+				_add_landmark("Courtney's House", Vector3(bc.x, 0.5, rect.position.y + 8.0), district, "whitmore_house")
 			"clinic":
-				_add_building(rect.grow(-10.0), 14.0, _plain(Color("#d8d0c4")))
+				_hollow(rect.grow(-10.0), "clinic", 14.0, _plain(Color("#d8d0c4")))
 				add_box(Vector3(bc.x, 9.0, rect.position.y + 9.7), Vector3(3.0, 3.0, 0.3), _plain(Color("#e03030"), 0.4, 2.0), false)
-				_add_landmark("Freeland Clinic", front, district)
+				_add_landmark("Freeland Clinic", front, district, "clinic")
 	_clear_frame()
 
 

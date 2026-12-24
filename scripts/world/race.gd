@@ -60,9 +60,16 @@ func start_rooftops() -> bool:
 		return false
 	var p: Vector3 = world.player.global_position
 	var roofs: Array = []
+	# A roof with a tower rising out of the middle has nowhere to land.
+	var towers := {}
+	for b in world.city.buildings:
+		if b.get("upper", false):
+			towers[Vector2i((b["rect"] as Rect2).get_center())] = true
 	for b in world.city.buildings:
 		var h: float = b["h"]
 		var c: Vector2 = (b["rect"] as Rect2).get_center()
+		if towers.has(Vector2i(c)):
+			continue
 		if h >= 8.0 and h <= 60.0 and c.distance_to(Vector2(p.x, p.z)) < 500.0 and (b["rect"] as Rect2).size.x > 8.0:
 			roofs.append({"c": c, "h": h, "r": b["rect"]})
 	if roofs.size() < RINGS + 1:
@@ -71,31 +78,14 @@ func start_rooftops() -> bool:
 	# Start on the nearest roof, then on to a nearby roof each time, mostly
 	# onward and not too far up.
 	roofs.sort_custom(func(a, b) -> bool: return (a["c"] as Vector2).distance_to(Vector2(p.x, p.z)) < (b["c"] as Vector2).distance_to(Vector2(p.x, p.z)))
-	var chain: Array = [roofs[0]]
-	var used := {0: true}
-	var heading := Vector2.ZERO
-	for k in RINGS:
-		var cur: Dictionary = chain[-1]
-		var best := -1
-		var best_score := INF
-		for i in roofs.size():
-			if used.has(i):
-				continue
-			var d := (roofs[i]["c"] as Vector2).distance_to(cur["c"])
-			var rise: float = roofs[i]["h"] - cur["h"]
-			var gap := _gap(cur["r"], roofs[i]["r"])
-			if d < 10.0 or gap > 60.0 or rise > 20.0:
-				continue
-			var dir := ((roofs[i]["c"] as Vector2) - (cur["c"] as Vector2)).normalized()
-			var score := gap * 2.0 + d * 0.1 - (heading.dot(dir) * 12.0 if heading != Vector2.ZERO else 0.0)
-			if score < best_score:
-				best_score = score
-				best = i
-		if best < 0:
+	# The nearest roof may lead nowhere, so try the ones after it too.
+	var chain: Array = []
+	for first in roofs.size():
+		var tried := _chain(roofs, first)
+		if tried.size() > chain.size():
+			chain = tried
+		if chain.size() > 4:
 			break
-		used[best] = true
-		heading = ((roofs[best]["c"] as Vector2) - (cur["c"] as Vector2)).normalized()
-		chain.append(roofs[best])
 	if chain.size() < 4:
 		world.notify("These rooftops are too far apart. Try another block.", Color("#ff8080"))
 		return false
@@ -128,6 +118,36 @@ func start_rooftops() -> bool:
 
 
 ## The horizontal gap between two building footprints (0 if they touch).
+## Roofs to run across, one after another, starting from roofs[first].
+static func _chain(roofs: Array, first: int) -> Array:
+	var chain: Array = [roofs[first]]
+	var used := {first: true}
+	var heading := Vector2.ZERO
+	for k in RINGS:
+		var cur: Dictionary = chain[-1]
+		var best := -1
+		var best_score := INF
+		for i in roofs.size():
+			if used.has(i):
+				continue
+			var d := (roofs[i]["c"] as Vector2).distance_to(cur["c"])
+			var rise: float = roofs[i]["h"] - cur["h"]
+			var gap := _gap(cur["r"], roofs[i]["r"])
+			if d < 10.0 or gap > 60.0 or rise > 20.0:
+				continue
+			var dir := ((roofs[i]["c"] as Vector2) - (cur["c"] as Vector2)).normalized()
+			var score := gap * 2.0 + d * 0.1 - (heading.dot(dir) * 12.0 if heading != Vector2.ZERO else 0.0)
+			if score < best_score:
+				best_score = score
+				best = i
+		if best < 0:
+			break
+		used[best] = true
+		heading = ((roofs[best]["c"] as Vector2) - (cur["c"] as Vector2)).normalized()
+		chain.append(roofs[best])
+	return chain
+
+
 static func _gap(a: Rect2, b: Rect2) -> float:
 	var gx := maxf(0.0, maxf(a.position.x - b.end.x, b.position.x - a.end.x))
 	var gz := maxf(0.0, maxf(a.position.y - b.end.y, b.position.y - a.end.y))

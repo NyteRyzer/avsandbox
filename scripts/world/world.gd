@@ -63,6 +63,8 @@ var _tip_t := 2.0
 var place_id := "earth1"         # which Earth / era (a Multiverse id)
 var inside := ""                 # which interior the player is in ("" outside)
 var door: Dictionary = {}        # the door or console the player is next to
+var _staffed := ""                # which room its people have turned up in
+var _staff_here: Array = []
 var _returns: Dictionary = {}    # interior id -> where to come back out
 var breach_portal: BreachPortal  # an open breach waiting for the player to step through
 var jump_ship: JumpShip           # the Legends' shuttle, when it's out of the Waverider
@@ -423,6 +425,8 @@ func _process(delta: float) -> void:
 		if inside != was_in and inside != "":
 			# Walk-in rooms (Iron Heights, Arkham) have no door to do this.
 			_on_enter_room(inside)
+		if inside != _staffed:
+			_staff(inside)
 		day_night.indoors = inside != ""
 		population.enabled = inside == "" and not ship.piloted
 		events.enabled = inside == "" and city.kind in ["metro", "western"]
@@ -926,7 +930,7 @@ func exit_vehicle() -> void:
 
 
 func _drop_carried() -> void:
-	if carrying and is_instance_valid(carrying) and carrying.dead and (inside in Interiors.PRISONS or inside == "ccpd"):
+	if carrying and is_instance_valid(carrying) and carrying.dead and (inside in Interiors.PRISONS or inside in Interiors.STATIONS):
 		var key := ""
 		if inside in Interiors.PRISONS:
 			var pts := Interiors.cell_points(inside)
@@ -1087,6 +1091,22 @@ func _on_enter_room(id: String) -> void:
 		a.set_meta("inmate", key)
 		a.collision_layer = 0
 		inmates[key] = a
+
+
+## Whoever works or lives in a room is there while you are, and only then.
+func _staff(room: String) -> void:
+	for a in _staff_here:
+		if is_instance_valid(a):
+			a.queue_free()
+	_staff_here.clear()
+	_staffed = room
+	for d in city.room_people.get(room, []):
+		var a: Actor = population.spawn_police(d["pos"]) if d["kind"] == "police" else population.spawn_civilian(d["pos"])
+		a.global_position = d["pos"] + Vector3.UP * 0.05
+		a.rotation.y = d["yaw"]
+		a.brain = null
+		a.set_meta("pinned", true)
+		_staff_here.append(a)
 
 
 func _cell(d: Dictionary) -> void:

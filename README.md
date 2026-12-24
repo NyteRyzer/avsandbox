@@ -437,7 +437,9 @@ suspension bridges. Between the cities are Mount Corvane (drive the pass to the 
 Scald desert and its motel, the Reedwater wetland, the farms of the Flats, the Hollow Pines and
 the Lantern Keys, a chain of islands ending at a lighthouse. `scripts/world/terrain.gd` holds the
 whole layout as a grid of letters; the ground, collision, water and map screen all come from it.
-The nine cities are each about 1.2 km across with their own architecture:
+The nine cities are each about 1.2 km across. No two share a street plan: districts sit at their own
+angles, avenues curve, and some streets are closed to traffic (`scripts/world/streets.gd`; draw them
+all with `tools/street_plan.tscn -- plan.svg`). Each has its own architecture:
 - **Star City:** steel-and-glass towers, Queen Consolidated, Verdant and SCPD, plus the rundown
   Glades and the docks.
 - **Central City:** brick and sandstone, S.T.A.R. Labs, CCPD, Jitters and Picture News.
@@ -451,15 +453,15 @@ The nine cities are each about 1.2 km across with their own architecture:
   mill with its smokestacks, and the Flash Museum.
 - **Metropolis:** gleaming art-deco skyscrapers, the Daily Planet with its golden globe, LexCorp
   Tower and the Superman statue in Centennial Park.
-- **Blue Valley:** Stargirl's small Nebraska town: Blue Valley High, the Pit Stop diner and
+- **Blue Valley:** Stargirl's small Nebraska town: Blue Valley High, the Pit Stop garage and
   Courtney's house.
 
 Offshore are Iron Heights prison (with its own bridge) and Lian Yu, a jungle island with a plane
 wreck. There's a day/night cycle with lit windows and streetlights, plus rain, storms and fog.
 
 **Go inside: just walk in.** S.T.A.R. Labs, the Arrow Bunker under Verdant, Jitters, CatCo,
-the D.E.O., the Batcave under Wayne Tower and the Kent Barn are built inside their real buildings,
-behind a lit ENTRANCE on the street. Only the Waverider (bigger on the inside) is boarded with G
+the D.E.O., the Batcave under Wayne Tower, the Kent Barn and fourteen more are built inside their
+real buildings, behind a lit doorway on the street. Only the Waverider (bigger on the inside) is boarded with G
 at its ramp.
 - **S.T.A.R. Labs:** the Cortex, the Pipeline, a Speed Lab treadmill that takes speedsters into the
   Speed Force, and Cisco's Breach Room.
@@ -467,6 +469,12 @@ at its ramp.
   to switch character.
 - **Jitters, CatCo** (step out onto the balcony) and **the D.E.O.**
 - **The Batcave** under Wayne Tower and **the Kent Barn**, with the ship that brought Kal-El.
+- **Police stations:** the CCPD under its mural, the SCPD and the GCPD. Carry a knocked-out villain
+  into any of them to lock them up.
+- **The Daily Planet** newsroom, **the Flash Museum** and its Rogues' gallery, **Blue Valley High**,
+  **Garfield High** and **Freeland Clinic**, whose beds patch you up.
+- **The Pit Stop** (Pat's garage) and **Courtney's house**, with the trunk that started it all.
+- Rooms have people in them: baristas, detectives, reporters, students and guards.
 - **The Waverider:** board it from its landing pad off the Star City bridge. Ask Gideon to plot a
   course, or take the helm.
 

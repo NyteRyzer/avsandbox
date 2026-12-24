@@ -51,6 +51,8 @@ func _ready() -> void:
 	await test_ultimates()
 	_current = "test_places"
 	await test_places()
+	_current = "test_rooms"
+	await test_rooms()
 	_current = "test_driving"
 	await test_driving()
 	_current = "test_activities"
@@ -530,6 +532,69 @@ func _frames(n: int) -> void:
 		await get_tree().physics_frame
 
 
+## Is there room for a person to stand here?
+func _blocked(p: Vector3) -> String:
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.3
+	shape.height = 1.5
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.transform = Transform3D(Basis(), p + Vector3.UP * 1.0)
+	q.collision_mask = Game.LAYER_WORLD
+	return "" if get_viewport().world_3d.direct_space_state.intersect_shape(q, 1).is_empty() else "blocked"
+
+
+func test_rooms() -> void:
+	world.clear_npcs()
+	world.population.enabled = false
+	world.events.enabled = false
+	await get_tree().physics_frame
+	for id in Interiors.ORDER:
+		var size: Vector3 = Interiors.SIZES[id]
+		# From the door to the middle of the room there is nothing to climb over.
+		var spot: Vector3 = world.city.landmark("Inside " + Interiors.NAMES[id])["pos"]
+		check(_blocked(spot - Vector3.UP * 0.5) == "", "%s: room to stand where you arrive" % id)
+		if id != "waverider":
+			for k in 5:
+				var z := size.z * 0.5 - 0.8 - k * 0.6
+				check(_blocked(Interiors.to_world(id, Vector3(0, 0, z))) == "", "%s: the way in is clear %.1f m from the door" % [id, k * 0.6])
+		# Everything you can use can be reached, and nobody stands in a table.
+		for d in world.city.doors:
+			var at: Vector3 = d["pos"]
+			if Interiors.room_at(at) == id and d["interior"] != "cell":
+				var free := 0        # some stand on platforms, so try a step up too
+				for k in 8:
+					var a := k * TAU / 8.0
+					var side := at + Vector3(sin(a), 0, cos(a)) * 1.6
+					free += 1 if _blocked(side - Vector3.UP * 0.5) == "" or _blocked(side + Vector3.UP * 0.2) == "" else 0
+				check(free >= 3, "%s: you can walk up to '%s' (%d of 8)" % [id, d["name"], free])
+		for d in world.city.room_people.get(id, []):
+			check(Interiors.room_at(d["pos"] + Vector3.UP * 0.5) == id, "%s: its people are in it" % id)
+			check(_blocked(d["pos"]) == "", "%s: someone is stuck in the furniture at %s" % [id, (d["pos"] - Interiors.origin(id)).rotated(Vector3.UP, -float(Interiors.placed[id]["yaw"]))])
+	# The staff are only there while you are.
+	world.spawn_player("vibe", Vector3(560, 0.5, -440))
+	world.enter_interior("jitters")
+	await _until(func(): return not world._staff_here.is_empty())
+	var staff: Array = world._staff_here.duplicate()
+	check(staff.size() == 3, "Jitters has a barista and customers (%d)" % staff.size())
+	await _frames(20)
+	var off: Vector3 = staff[0].global_position - world.city.room_people["jitters"][0]["pos"]
+	check(Vector2(off.x, off.z).length() < 0.5, "the barista stays behind the counter")
+	world.leave_interior("jitters")
+	await _until(func(): return world._staff_here.is_empty())
+	await _frames(2)
+	check(world._staff_here.is_empty() and not is_instance_valid(staff[0]), "and nobody is left behind when you go")
+	# Stairs can be walked: up to Barry's lab.
+	world.spawn_player("vibe", Interiors.to_world("ccpd", Vector3(3.0, 0.3, -0.6)))
+	world.cam.yaw = float(Interiors.placed["ccpd"]["yaw"])
+	Input.action_press("move_forward")
+	await _until(func(): return world.player.global_position.y - Interiors.origin("ccpd").y > 1.6)
+	Input.action_release("move_forward")
+	check(world.player.global_position.y - Interiors.origin("ccpd").y > 1.6, "the lab's stairs can be climbed (%.2f m)" % (world.player.global_position.y - Interiors.origin("ccpd").y))
+	world.population.enabled = true
+	world.events.enabled = true
+
+
 func test_places() -> void:
 	world.clear_npcs()
 	world.population.enabled = false
@@ -539,7 +604,7 @@ func test_places() -> void:
 	for id in Interiors.ORDER:
 		if not Interiors.is_remote(id):
 			built_in += 1
-	check(built_in == 14, "fourteen rooms are inside their real buildings (%d)" % built_in)
+	check(built_in == 22, "twenty-two rooms are inside their real buildings (%d)" % built_in)
 	check(Interiors.is_remote("waverider"), "the Waverider is bigger on the inside")
 	check(world.city.islands.size() >= 6, "six city islands (with Gotham and Smallville)")
 	check(world.city.district_at(Vector3(-1440, 1, 3440)) == "Gotham City", "Gotham is south of National City")
