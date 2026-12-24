@@ -35,6 +35,11 @@ func _draw() -> void:
 	var quad := func(r: Rect2) -> PackedVector2Array:
 		return PackedVector2Array([to_screen.call(r.position.x, r.position.y), to_screen.call(r.end.x, r.position.y),
 			to_screen.call(r.end.x, r.end.y), to_screen.call(r.position.x, r.end.y)])
+	var shape := func(pts: PackedVector2Array) -> PackedVector2Array:
+		var out := PackedVector2Array()
+		for q in pts:
+			out.append(to_screen.call(q.x, q.y))
+		return out
 	var here := Rect2(p.x - meters * 1.5, p.z - meters * 1.5, meters * 3.0, meters * 3.0)
 	if world.city.kind == "metro":
 		# The land from above, then roads, blocks and parks.
@@ -56,25 +61,24 @@ func _draw() -> void:
 			if here.intersects(b):
 				draw_colored_polygon(quad.call(b), Color("#8b8f94"))
 		for isl in world.city.islands:
-			var grid: Rect2 = isl["grid"].grow(City.ROAD * 0.5)
+			var streets: Streets = isl["streets"]
+			var grid := streets.outline_rect()
 			if not here.intersects(grid):
 				continue
-			draw_colored_polygon(quad.call(grid), Color("#6f747a"))
-			var lo: Vector2 = ((here.position - isl["grid"].position) / City.CELL).floor().max(Vector2.ZERO)
-			var hi: Vector2 = ((here.end - isl["grid"].position) / City.CELL).ceil().min(Vector2(City.N, City.N))
-			for i in range(int(lo.x), int(hi.x)):
-				for j in range(int(lo.y), int(hi.y)):
-					draw_colored_polygon(quad.call(world.city._block_rect(isl["center"], i, j)), Color("#34383e"))
+			draw_colored_polygon(shape.call(streets.outline), Color("#6f747a"))
+			for block in streets.pavements:
+				if here.grow(60.0).has_point(block[0]):
+					draw_colored_polygon(shape.call(block), Color("#34383e"))
 		for g in world.city.parks:
-			if here.intersects(g):
-				draw_colored_polygon(quad.call(g), Color("#4a6238"))
+			if here.has_point(g[0]):
+				draw_colored_polygon(shape.call(g), Color("#4a6238"))
 	else:
 		for isl in world.city.islands:
 			draw_colored_polygon(quad.call(isl["land"]), Color(0.12, 0.13, 0.15, 0.9))
 	for b in world.city.buildings_near(p, meters * 1.5):
 		var h: float = b["h"]
 		var shade := clampf(0.36 + h / 400.0, 0.36, 0.68)
-		draw_colored_polygon(quad.call(b["rect"]), Color(shade, shade + 0.02, shade + 0.05) if h >= 0.0 else Color(0.4, 0.7, 0.9, 0.6))
+		draw_colored_polygon(shape.call(City.footprint(b)), Color(shade, shade + 0.02, shade + 0.05) if h >= 0.0 else Color(0.4, 0.7, 0.9, 0.6))
 	for a in world.get_tree().get_nodes_in_group("actors"):
 		if a == player or a.dead:
 			continue

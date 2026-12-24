@@ -180,10 +180,10 @@ func _start_falling(near: Vector3) -> bool:
 	if options.is_empty():
 		return false
 	var b: Dictionary = options[randi() % options.size()]
-	var r: Rect2 = b["rect"]
-	center = Vector3(r.get_center().x, 0.0, r.position.y - 2.0)
+	var foot := City.building_point(b, Vector2(0, -(b["rect"] as Rect2).size.y * 0.5 - 2.0))
+	center = Vector3(foot.x, 0.0, foot.y)
 	set_meta("roof_h", minf(float(b["h"]), 90.0))
-	set_meta("rect", r)
+	set_meta("building", b)
 	total = 3
 	_falls_left = 3
 	_next_fall = 3.0
@@ -195,9 +195,11 @@ func _tick_falling(delta: float) -> void:
 	if _falls_left > 0 and _next_fall <= 0.0:
 		_falls_left -= 1
 		_next_fall = 9.0
-		var r: Rect2 = get_meta("rect")
+		var b: Dictionary = get_meta("building")
+		var size: Vector2 = (b["rect"] as Rect2).size
+		var edge := City.building_point(b, Vector2(size.x * randf_range(-0.3, 0.3), -size.y * 0.5 - 1.2))
 		var h: float = get_meta("roof_h")
-		var pos := Vector3(r.position.x + r.size.x * randf_range(0.2, 0.8), h + 0.5, r.position.y - 1.2)
+		var pos := Vector3(edge.x, h + 0.5, edge.y)
 		var c: Actor = world.population.spawn_civilian(pos)
 		c.brain = null
 		c.set_meta("pinned", true)

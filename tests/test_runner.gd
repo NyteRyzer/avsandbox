@@ -28,9 +28,13 @@ func _ready() -> void:
 			get_tree().quit(1 if _failed > 0 else 0)
 			return
 	for test in ["test_roster_is_valid", "test_roster_has_both_sides", "test_ability_defaults_cover_roster",
-			"test_factions", "test_city_is_deterministic", "test_rig_body", "test_facades", "test_drone_model"]:
+			"test_factions", "test_city_is_deterministic", "test_rig_body", "test_facades", "test_drone_model", "test_streets"]:
 		_current = test
 		call(test)
+	if "quick" in OS.get_cmdline_user_args():      # just the ones that need no world
+		print("\n%d checks passed, %d failed." % [_passed, _failed])
+		get_tree().quit(1 if _failed > 0 else 0)
+		return
 	_current = "test_world_smoke"
 	await test_world_smoke()
 	_current = "test_terrain"
@@ -149,11 +153,64 @@ func test_city_is_deterministic() -> void:
 	check(a.islands.size() == 9, "nine separate city islands")
 	check(not a.doors.is_empty(), "landmarks have doors into interiors")
 	var road := a.snap_to_road(Vector3(123, 0, 37))
-	check(is_zero_approx(fmod(absf(road.x), City.CELL)) or is_zero_approx(fmod(absf(road.z), City.CELL)), "snap_to_road lands on a street")
+	check(a.streets_near(road).nearest(Vector2(road.x, road.z))["distance"] < 0.1, "snap_to_road lands on a street")
 	check(a.district_at(Vector3(-1500, 0, -600)) == "Star City", "north-west is Star City")
 	check(a.district_at(Vector3(300, 0, -300)) == "Central City", "north-east is Central City")
 	a.queue_free()
 	b.queue_free()
+
+
+func test_streets() -> void:
+	for k in City.DISTRICTS.size():
+		var c: Vector2 = City.ISLAND_CENTERS[k]
+		var st := Streets.for_city(k, c, City.N, City.landmark_cells(k))
+		var name: String = City.DISTRICTS[k]
+		# No city is a square grid any more: junctions sit off the old lattice
+		# and many streets are neither north-south nor east-west.
+		var off := 0
+		for p in st.nodes:
+			var q := (p - c) / Streets.CELL
+			if q.distance_to(q.round()) * Streets.CELL > 6.0:
+				off += 1
+		check(off > 100, "%s: junctions have left the grid (%d)" % [name, off])
+		var slanted := 0
+		var open := 0
+		for e in st.edges:
+			if e["open"]:
+				open += 1
+				var d: Vector2 = e["pts"][-1] - e["pts"][0]
+				if minf(absf(d.x), absf(d.y)) > d.length() * 0.09:
+					slanted += 1
+		check(slanted > open / 6, "%s: streets run at angles (%d of %d)" % [name, slanted, open])
+		check(open < st.edges.size() - 40, "%s: some streets are closed off" % name)
+		# You can still drive from anywhere to anywhere, and out of town.
+		var seen := {}
+		var todo := [st.node_id(7, 7)]
+		while not todo.is_empty():
+			var n: int = todo.pop_back()
+			if seen.has(n):
+				continue
+			seen[n] = true
+			for w in st.adj[n]:
+				todo.append(st.edges[w[0]]["b"] if w[1] else st.edges[w[0]]["a"])
+		var used := 0
+		for w in st.adj:
+			used += 1 if w.size() > 0 else 0
+		check(seen.size() == used, "%s: every street connects (%d of %d)" % [name, seen.size(), used])
+		for gate in [Vector2i(0, 7), Vector2i(14, 7), Vector2i(7, 0), Vector2i(7, 14)]:
+			var at := (st.nodes[st.node_id(gate.x, gate.y)] - c) / Streets.CELL
+			check(at.is_equal_approx(Vector2(gate) - Vector2(7, 7)), "%s: the highway still meets the avenue" % name)
+		check((Rect2(c - Vector2.ONE * City.LAND, Vector2.ONE * City.LAND * 2.0)).encloses(st.outline_rect()), "%s: the streets stay on its land" % name)
+		for cell in City.landmark_cells(k):
+			var f := st.fit(cell.x, cell.y, false)
+			check(minf(f["size"].x, f["size"].y) > 0.72, "%s: landmark block %s keeps its room" % [name, cell])
+	# A lane keeps right of the middle, and turns join up.
+	var s := Streets.for_city(4, City.ISLAND_CENTERS[4], City.N, City.landmark_cells(4))
+	for w in [[s.h_edge(7, 7), true], [s.h_edge(7, 7), false]]:
+		var lane := s.lane(w[0], w[1], 3.6)
+		var hit := s.nearest(lane[4])
+		check(absf(hit["distance"] - 3.6) < 0.3, "lanes run beside the middle line")
+		check(Streets.right_of((lane[5] - lane[4]).normalized()).dot(lane[4] - hit["point"]) > 0.0, "on the right-hand side")
 
 
 var world: World
@@ -259,8 +316,8 @@ func test_combat() -> void:
 		t.queue_free()
 		await get_tree().process_frame
 	check(moved > 5.0, "traffic drives (moved %.1f m)" % moved)
-	check(absf(fmod(absf(t.global_position.x), City.CELL) - Prop.LANE) < 1.0 or absf(fmod(absf(t.global_position.z), City.CELL) - Prop.LANE) < 1.0 \
-		or absf(fmod(absf(t.global_position.x), City.CELL) - (City.CELL - Prop.LANE)) < 1.0 or absf(fmod(absf(t.global_position.z), City.CELL) - (City.CELL - Prop.LANE)) < 1.0, "traffic keeps to a lane")
+	var lane: float = world.city.streets_near(t.global_position).nearest(Vector2(t.global_position.x, t.global_position.z))["distance"]
+	check(absf(lane - Prop.LANE) < 1.2, "traffic keeps to a lane (%.1f m from the middle)" % lane)
 	t.hit(5.0, Vector3.ZERO, p)
 	check(not t.driving and not t.freeze, "hit traffic becomes a physics car")
 	world.spawn_player("supergirl", Vector3(650, 0.5, -556))
@@ -496,13 +553,36 @@ func test_places() -> void:
 	check(world.city.district_at(Vector3(-3440, 1, 1440)) == "Blue Valley", "Blue Valley is west of National City")
 	for pt in [Vector3(560, 0, 2440), Vector3(-440, 0, 3440), Vector3(1560, 0, 3440), Vector3(2560, 0, 2440), Vector3(-2440, 0, 1440)]:
 		check(not world.city.is_water(pt), "a bridge crosses at %s" % pt)
+	# Nothing is built in the road, and no two buildings share a doorway.
+	var blocked := []
+	for b in world.city.buildings:
+		var mid := (b["rect"] as Rect2).get_center()
+		if world.city.island_at(Vector3(mid.x, 0, mid.y)).is_empty():
+			continue
+		for q in City.footprint(b):
+			if world.city.streets_near(Vector3(mid.x, 0, mid.y)).nearest(q)["distance"] < Streets.KERB - 0.5:
+				blocked.append(b)
+				break
+	check(blocked.is_empty(), "no building stands in a street (%d do: %s)" % [blocked.size(), blocked.slice(0, 3)])
+	for id in Interiors.ORDER:
+		if Interiors.is_remote(id):
+			continue
+		var door := Interiors.outside_point(id)
+		var walled := world.city.buildings.filter(func(b) -> bool: return Geometry2D.is_point_in_polygon(Vector2(door.x, door.z), City.footprint(b)))
+		check(walled.is_empty(), "%s: its door opens onto the street" % id)
+	# Nothing from the street grows or gets built inside a room.
+	var intruders := []
+	for q in world.city.tree_spots:
+		if Interiors.room_at(q + Vector3.UP) != "":
+			intruders.append(Interiors.room_at(q + Vector3.UP))
+	check(intruders.is_empty(), "no trees grow indoors (%s)" % str(intruders))
 	for lm in ["The Daily Planet", "LexCorp Tower", "Flash Museum", "Blue Valley High", "KCPD"]:
 		check(not world.city.landmark(lm).is_empty(), lm + " is built")
 	# Walk in through the front doors of S.T.A.R. Labs, Jitters and Verdant.
 	for room in ["star_labs", "jitters", "bunker"]:
-		var start: Vector3 = Interiors.origin(room) + Vector3(0, 0.5, -(Interiors.SIZES[room].z * 0.5 + (14.0 if room == "star_labs" else 4.0)))
+		var start := Interiors.to_world(room, Vector3(0, 0.5, Interiors.SIZES[room].z * 0.5 + (14.0 if room == "star_labs" else 4.0)))
 		world.spawn_player("vibe", start)
-		world.cam.yaw = PI
+		world.cam.yaw = float(Interiors.placed[room]["yaw"])   # looking in at the door
 		world.cam.pitch = -0.1
 		await _until(func(): return world.inside == "")
 		check(world.inside == "", "%s: starting on the street (%s)" % [room, world.inside])

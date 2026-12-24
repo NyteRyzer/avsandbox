@@ -124,8 +124,13 @@ func dress(b: Dictionary) -> void:
 	var node := Node3D.new()
 	add_child(node)
 	dressed[b["rect"]] = node
-	var doors: Array = city.doors.map(func(d): return d["pos"])
-	doors.append_array(city.landmarks.map(func(l): return l["pos"]))
+	# Laid out square, then turned to match the building.
+	var c := (b["rect"] as Rect2).get_center()
+	var mid := Vector3(c.x, 0, c.y)
+	node.transform = Transform3D(Basis(), mid) * Transform3D(Basis(Vector3.UP, float(b.get("yaw", 0.0)))) * Transform3D(Basis(), -mid)
+	var back := node.transform.affine_inverse()
+	var doors: Array = city.doors.map(func(d): return back * (d["pos"] as Vector3))
+	doors.append_array(city.landmarks.map(func(l): return back * (l["pos"] as Vector3)))
 	var sets := layout(b["rect"], b["h"], doors)
 	for name in sets:
 		var list: Array = sets[name]
@@ -150,14 +155,16 @@ func clear() -> void:
 ## Dresses the nearest bare building and undresses the ones left behind.
 func update_around(p: Vector3) -> void:
 	for r in dressed.keys():
-		if _distance(r, p) > FAR:
+		if _distance(r, dressed[r].transform.affine_inverse() * p) > FAR:
 			dressed[r].queue_free()
 			dressed.erase(r)
 	var best := {}
 	var best_d := NEAR
 	for b in city.buildings_near(p, NEAR):
-		var d := _distance(b["rect"], p)
-		if d < best_d and float(b["h"]) >= 6.0 and not b.get("house", false) and not dressed.has(b["rect"]):
+		var c := (b["rect"] as Rect2).get_center()
+		var local := (p - Vector3(c.x, 0, c.y)).rotated(Vector3.UP, -float(b.get("yaw", 0.0))) + Vector3(c.x, 0, c.y)
+		var d := _distance(b["rect"], local)
+		if d < best_d and float(b["h"]) >= 6.0 and not b.get("house", false) and not b.get("upper", false) and not dressed.has(b["rect"]):
 			best_d = d
 			best = b
 	if not best.is_empty():

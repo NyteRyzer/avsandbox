@@ -51,16 +51,19 @@ func start_fire(p_world, near: Vector3) -> bool:
 		return false
 	var b: Dictionary = options[randi() % options.size()]
 	var r: Rect2 = b["rect"]
-	var front := Vector3(r.get_center().x, 0.2, r.position.y - 1.2)
+	var face := func(x: float, y: float, out: float) -> Vector3:
+		var q := City.building_point(b, Vector2(x, -r.size.y * 0.5 - out))
+		return Vector3(q.x, y, q.y)
+	var front: Vector3 = face.call(0.0, 0.2, 1.2)
 	center = front
-	ambulance = city.snap_to_road(front + Vector3(0, 0, -14.0), 4.0) + Vector3.UP * 0.1
+	ambulance = city.snap_to_road(face.call(0.0, 0.2, 15.2), 4.0) + Vector3.UP * 0.1
 	var h: float = minf(float(b["h"]), 24.0)
 	for k in 6:
-		var fp := Vector3(r.position.x + r.size.x * (0.15 + 0.7 * randf()), randf_range(1.5, h), r.position.y - 0.4)
+		var fp: Vector3 = face.call(r.size.x * (-0.35 + 0.7 * randf()), randf_range(1.5, h), 0.4)
 		fires.append({"node": _flames(fp), "hp": 3, "pos": fp})
 	total = 4
 	for k in total:
-		var pos := front + Vector3(r.size.x * (-0.36 + 0.24 * k) + randf_range(-0.4, 0.4), 0.3, randf_range(-0.5, 0.5))   # side by side
+		var pos: Vector3 = face.call(r.size.x * (-0.36 + 0.24 * k) + randf_range(-0.4, 0.4), 0.5, 1.2 + randf_range(-0.5, 0.5))   # side by side
 		var c: Actor = world.population.spawn_civilian(pos)
 		c.brain = null
 		c.set_meta("pinned", true)

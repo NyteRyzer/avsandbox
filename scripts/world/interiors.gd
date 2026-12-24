@@ -92,7 +92,7 @@ static func cell_points(room: String) -> Array:
 static func outside_point(room: String) -> Vector3:
 	var d: Dictionary = placed.get(room, {"origin": remote_origin(room), "yaw": 0.0})
 	var size: Vector3 = SIZES[room]
-	return d["origin"] + Vector3(0, 0.4, size.z * 0.5 + 3.0).rotated(Vector3.UP, float(d["yaw"]))
+	return d["origin"] + Vector3(0, 0.4, size.z * 0.5 + (15.0 if room == "star_labs" else 3.0)).rotated(Vector3.UP, float(d["yaw"]))
 
 
 static func build_all(c: City) -> void:

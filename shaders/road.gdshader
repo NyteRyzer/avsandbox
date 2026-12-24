@@ -1,12 +1,11 @@
-// Asphalt with painted markings. City streets work out their markings from
-// the street grid (a road centre every 80 m); highways use the ribbon's UVs
-// (metres from the centre line, metres along).
+// Asphalt with painted markings, worked out from the ribbon's UVs (metres from
+// the centre line, metres along).
 shader_type spatial;
 render_mode skip_vertex_transform;
 
 uniform vec4 tint : source_color = vec4(1.0);
 uniform sampler2D asphalt : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform int mode = 0;          // 0 street grid, 1 highway ribbon, 2 bridge along x, 3 bridge along z
+uniform int mode = 0;          // 0 city street, 1 highway, 2 bridge along x, 3 bridge along z, 4 bare
 uniform vec2 centre = vec2(0.0);
 varying vec3 world_pos;
 
@@ -38,27 +37,25 @@ void fragment() {
 	float yellow = 0.0;
 	float white = 0.0;
 	if (mode == 0) {
-		vec2 q = (fract(p / 80.0 + 0.5) - 0.5) * 80.0;
-		vec2 a = abs(q);
-		bool along_z = a.x < 8.0;
-		bool along_x = a.y < 8.0;
-		if (along_z != along_x) {
-			float across = along_z ? q.x : q.y;
-			float along = along_z ? q.y : q.x;
-			float to_end = abs(along) - 8.0;
-			if (to_end > 6.0) {
-				yellow = max(line(across - 0.16, 0.06), line(across + 0.16, 0.06));
-				white = line(abs(across) - 5.3, 0.06) * step(fract(along / 6.0), 0.5);
-			}
-			if (to_end > 1.2 && to_end < 4.2) {
-				white = step(abs(fract(across / 1.25) - 0.5), 0.26) * step(abs(across), 7.4);
-			}
-			// Stop line on the incoming side only.
-			if (sign(across) == (along_z ? 1.0 : -1.0) * sign(along) && abs(across) > 0.4 && abs(across) < 5.2) {
-				white = max(white, line(to_end - 5.2, 0.22));
-			}
+		// UV: metres from the centre line, metres along. UV2: the street's
+		// length, and which ends (1, 2) meet a junction.
+		float across = UV.x;
+		bool far_end = UV.y > UV2.x * 0.5;
+		float ends = floor(UV2.y + 0.5);
+		bool junction = far_end ? ends > 1.5 : mod(ends, 2.0) > 0.5;
+		float to_end = junction ? (far_end ? UV2.x - UV.y : UV.y) - 8.0 : 99.0;
+		if (to_end > 6.0) {
+			yellow = max(line(across - 0.16, 0.06), line(across + 0.16, 0.06));
+			white = line(abs(across) - 5.3, 0.06) * step(fract(UV.y / 6.0), 0.5);
 		}
-	} else {
+		if (to_end > 1.2 && to_end < 4.2) {
+			white = step(abs(fract(across / 1.25) - 0.5), 0.26) * step(abs(across), 7.4);
+		}
+		// Stop line on the incoming side only.
+		if ((across > 0.0) == far_end && abs(across) > 0.4 && abs(across) < 5.2) {
+			white = max(white, line(to_end - 5.2, 0.22));
+		}
+	} else if (mode < 4) {
 		float across = mode == 1 ? UV.x : (mode == 2 ? p.y - centre.y : p.x - centre.x);
 		float along = mode == 1 ? UV.y : (mode == 2 ? p.x : p.y);
 		float edge = mode == 1 ? 6.2 : 7.4;

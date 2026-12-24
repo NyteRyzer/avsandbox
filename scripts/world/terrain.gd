@@ -107,6 +107,7 @@ static var _ridge: FastNoiseLite
 
 var city
 var tint := Color.WHITE
+var ground_mat: ShaderMaterial
 var bare := false            # ruined Earths have no living trees
 
 
@@ -219,7 +220,7 @@ static func _row(j: int, table: Array) -> Array:
 		else:
 			h *= smoothstep(0.0, 46.0, d)
 		# National City's beach: a wide strand along its whole south side.
-		if x > City.ISLAND_CENTERS[2].x - City.LAND and x < City.ISLAND_CENTERS[2].x + City.LAND and z > City.ISLAND_CENTERS[2].y + City.LAND and d < 200.0:
+		if x > City.ISLAND_CENTERS[2].x - City.LAND and x < City.ISLAND_CENTERS[2].x + City.LAND and z > City.ISLAND_CENTERS[2].y + City.LAND and d > 0.0 and d < 200.0:
 			h = lerpf(0.12, SEA_BED, smoothstep(44.0 + _coast.get_noise_1d(x * 2.0) * 26.0, 130.0, d))
 		if Vector2(x, z).distance_to(City.LIAN_YU) < 215.0:
 			h = 0.0
@@ -243,6 +244,12 @@ static func _sample(h: PackedFloat32Array, x: float, z: float) -> float:
 static func height_at(x: float, z: float) -> float:
 	prepare()
 	return _sample(heights, x, z)
+
+
+## The paint on the ground at a point.
+static func color_at(x: float, z: float) -> Color:
+	prepare()
+	return colors[clampi(roundi((z - Z0) / STEP), 0, NZ - 1) * NX + clampi(roundi((x - X0) / STEP), 0, NX - 1)]
 
 
 static func road_distance(x: float, z: float) -> float:
@@ -360,7 +367,7 @@ static func _paint() -> void:
 				c = c.lerp(sand, (1.0 - smoothstep(0.25, 1.5, h)) * (1.0 - smoothstep(2.0, 5.0, shore[k])))
 				# Town grass runs out into the country in an uneven edge.
 				var beach := City.ISLAND_CENTERS[2].y + City.LAND
-				if h > -0.1 and not (absf(X0 + i * STEP - City.ISLAND_CENTERS[2].x) < City.LAND and Z0 + j * STEP > beach and Z0 + j * STEP < beach + 200.0):
+				if (h > -0.1 or plate <= 0.0) and not (absf(X0 + i * STEP - City.ISLAND_CENTERS[2].x) < City.LAND and Z0 + j * STEP > beach and Z0 + j * STEP < beach + 200.0):
 					c = c.lerp(Color("#4b5638"), 1.0 - smoothstep(15.0, 55.0 + _coast.get_noise_2d(i * 60.0, j * 60.0) * 60.0, plate))
 			if i > 0 and j > 0 and i < NX - 1 and j < NZ - 1:
 				var slope := Vector2(heights[k + 1] - heights[k - 1], heights[k + NX] - heights[k - NX]).length() / (2.0 * STEP)
@@ -473,6 +480,7 @@ func build(p_city) -> void:
 	body.collision_mask = 0
 	add_child(body)
 	var mat := ShaderMaterial.new()
+	ground_mat = mat
 	mat.shader = preload("res://shaders/ground.gdshader")
 	mat.set_shader_parameter("grain", load(Facades.DIR + "T_Dirt_BaseColor.png"))
 	mat.set_shader_parameter("tint", tint)

@@ -28,14 +28,18 @@ var style := ""
 var _siren_mats: Array = []
 var _siren_t := 0.0
 
-# Traffic: a driving car is a kinematic body following the street grid until
+# Traffic: a driving car is a kinematic body following the streets until
 # something hits it, then it becomes an ordinary physics car.
 const LANE := 3.6
 const DRIVE_SPEED := 13.0
 var driving := false
 var heading := Vector3.FORWARD
 var _speed := 0.0
-var _next_turn := Vector3.ZERO
+var _lane := PackedVector2Array()   # the points ahead, in the car's lane
+var _at := 0                         # the next one
+var _streets: Streets
+var _edge := -1
+var _onward := true
 var _block_t := 0.0
 var _blocked := false
 
@@ -167,14 +171,28 @@ func _mesh(size: Vector3, pos: Vector3, m: Material) -> void:
 	add_child(mi)
 
 
-## Starts driving along the street the car is on, in direction `dir`.
+## Starts driving along the street the car is on, in the direction closest
+## to `dir`.
 func start_driving(dir: Vector3) -> void:
 	driving = true
-	heading = dir
 	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 	freeze = true
 	_speed = drive_speed
-	_plan_next_intersection()
+	_streets = world.city.streets_near(global_position)
+	var p := Vector2(global_position.x, global_position.z)
+	var hit := _streets.nearest(p)
+	_edge = hit["edge"]
+	_onward = (hit["dir"] as Vector2).dot(Vector2(dir.x, dir.z)) >= 0.0
+	var d: Vector2 = hit["dir"] if _onward else -hit["dir"]
+	heading = Vector3(d.x, 0, d.y)
+	_lane = PackedVector2Array()
+	for q in _streets.lane(_edge, _onward, LANE):
+		if (q - p).dot(d) > 2.0:
+			_lane.append(q)
+	_at = 0
+	if _lane.size() < 2:
+		# Right at the junction: run on through it.
+		_lane = PackedVector2Array([p, p + d])
 	add_to_group("traffic")
 
 
@@ -187,11 +205,30 @@ func stop_driving() -> void:
 	linear_velocity = heading * _speed
 
 
-func _plan_next_intersection() -> void:
-	var p := global_position
-	var along := p.dot(heading)
-	var next := (floorf(along / City.CELL) + 1.0) * City.CELL
-	_next_turn = heading * next
+## Picks the next street at the junction ahead: often straight on.
+func _turn_ahead() -> void:
+	var e: Dictionary = _streets.edges[_edge]
+	var ways: Array = _streets.adj[e["b"] if _onward else e["a"]].filter(func(w: Array) -> bool: return w[0] != _edge)
+	var next: Array = [_edge, not _onward]
+	if not ways.is_empty():
+		next = ways[randi() % ways.size()]
+		if randf() < 0.45:
+			var d := (_lane[-1] - _lane[-2]).normalized()
+			var best := -INF
+			for w in ways:
+				var pts: PackedVector2Array = _streets.edges[w[0]]["pts"]
+				var out: Vector2 = (pts[1] - pts[0]) if w[1] else (pts[-2] - pts[-1])
+				if out.normalized().dot(d) > best:
+					best = out.normalized().dot(d)
+					next = w
+	_edge = next[0]
+	_onward = next[1]
+	var lane := _streets.lane(_edge, _onward, LANE)
+	var ahead := _lane.slice(maxi(0, _at - 1))
+	_at -= maxi(0, _at - 1)
+	ahead.append_array(Streets.turn(_lane, lane))
+	ahead.append_array(lane)
+	_lane = ahead
 
 
 func _drive(delta: float) -> void:
@@ -202,34 +239,24 @@ func _drive(delta: float) -> void:
 		var q := PhysicsRayQueryParameters3D.create(from, from + heading * 9.0, Game.LAYER_ACTORS | Game.LAYER_PROPS, [get_rid()])
 		_blocked = not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 	_speed = move_toward(_speed, 0.0 if _blocked and not getaway else drive_speed, delta * (25.0 if _blocked and not getaway else 6.0))
-	var p := global_position + heading * _speed * delta
-	# Reached the next intersection: maybe turn.
-	if (p.dot(heading) - _next_turn.dot(heading)) >= 0.0:
-		var options: Array = [heading]
-		var right := heading.cross(Vector3.UP)
-		options.append(right)
-		options.append(-right)
-		var center := Vector3(roundf(p.x / City.CELL) * City.CELL, p.y, roundf(p.z / City.CELL) * City.CELL)
-		options = options.filter(func(d: Vector3) -> bool:
-			var ahead: Vector3 = center + d * City.CELL
-			return world.city.on_grid(ahead))
-		if options.is_empty():
-			options = [-heading]
-		var choice: Vector3 = options[0] if randf() < 0.5 and options.has(heading) else options[randi() % options.size()]
-		if choice != heading:
-			heading = choice
-			var lane := heading.cross(Vector3.UP) * LANE
-			p = center + lane
-		_plan_next_intersection_from(p)
-	p.y = 0.1
-	global_position = p
+	var p := Vector2(global_position.x, global_position.z)
+	var left := _speed * delta
+	while left > 0.0:
+		if _at >= _lane.size() - 2:
+			_turn_ahead()
+		var to := _lane[_at] - p
+		var d := to.length()
+		if d > 0.05:
+			heading = Vector3(to.x / d, 0, to.y / d)
+		if d > left:
+			p += to * (left / d)
+			break
+		p = _lane[_at]
+		left -= d
+		_at += 1
+	global_position = Vector3(p.x, 0.1, p.y)
 	var target_yaw := atan2(-heading.x, -heading.z)  # the car's nose is -Z
 	rotation = Vector3(0, lerp_angle(rotation.y, target_yaw, clampf(delta * 10.0, 0.0, 1.0)), 0)
-
-
-func _plan_next_intersection_from(p: Vector3) -> void:
-	var along := p.dot(heading)
-	_next_turn = heading * ((floorf(along / City.CELL + 0.001) + 1.0) * City.CELL)
 
 
 func _physics_process(delta: float) -> void:

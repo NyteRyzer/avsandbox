@@ -90,9 +90,9 @@ func _traffic(p: Vector3) -> void:
 
 
 func spawn_traffic(on_road: Vector3) -> Prop:
-	var road: Vector3 = world.city.snap_to_road(on_road)
-	var along_z := is_zero_approx(fmod(absf(road.x), City.CELL))
-	var dir := Vector3.FORWARD if along_z else Vector3.RIGHT
+	var hit: Dictionary = world.city.streets_near(on_road).nearest(Vector2(on_road.x, on_road.z))
+	var road := Vector3(hit["point"].x, 0.2, hit["point"].y)
+	var dir := Vector3(hit["dir"].x, 0, hit["dir"].y)
 	if rng.randf() < 0.5:
 		dir = -dir
 	var car := Prop.new()

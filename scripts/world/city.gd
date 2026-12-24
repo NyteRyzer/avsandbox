@@ -78,6 +78,7 @@ var terrain: Terrain             # the land around the cities (present-day layou
 var highway_mat: ShaderMaterial
 var _rail_mat: StandardMaterial3D
 var _water_mat: ShaderMaterial
+var tree_spots := PackedVector3Array()   # every plant on the streets
 var _plants: Dictionary = {}     # plant kind -> transforms, planted at the end
 var _mesh_sets: Dictionary = {}  # [mesh, material] -> transforms
 var drng := RandomNumberGenerator.new()   # for dressing only, so it never moves a building
@@ -89,7 +90,7 @@ var parked: Array = []           # {kind, xform: Transform3D}
 var doors: Array = []            # {name, pos: Vector3, interior: String}
 var roofs: Dictionary = {}
 var subways: Array = []          # {name, pos, island}
-var parks: Array[Rect2] = []     # green blocks, for the maps
+var parks: Array = []            # green blocks, for the maps: outlines
 var points: Array = []           # interactive street things, for the map: {kind, pos}       # room id -> where its elevator comes out on the roof
 var interior_slots: Dictionary = {}  # room id -> {origin, yaw}: rooms built inside their buildings
 var islands: Array = []          # {name, center: Vector2, land: Rect2, grid: Rect2, style}
@@ -235,42 +236,31 @@ func district_center(index: int) -> Vector3:
 	return Vector3(c.x, 0.2, c.y)
 
 
-func _nearest_grid(p: Vector3) -> Rect2:
-	if kind != "metro":
-		return Rect2(-REALM_HALF, -REALM_HALF, REALM_HALF * 2.0, REALM_HALF * 2.0)
-	var best := Rect2()
+## The streets of the nearest city.
+func streets_near(p: Vector3) -> Streets:
+	var best: Streets = null
 	var best_d := INF
 	for isl in islands:
-		var g: Rect2 = isl["grid"]
-		var d := g.get_center().distance_to(Vector2(p.x, p.z))
+		var d: float = (isl["grid"] as Rect2).get_center().distance_to(Vector2(p.x, p.z))
 		if d < best_d:
 			best_d = d
-			best = g
+			best = isl["streets"]
+	if best == null:
+		if _plain_streets == null:
+			_plain_streets = Streets.plain(Rect2(-REALM_HALF, -REALM_HALF, REALM_HALF * 2.0, REALM_HALF * 2.0))
+		best = _plain_streets
 	return best
 
 
-## True when a point lies on (or inside) an island's street grid.
-func on_grid(p: Vector3) -> bool:
-	for isl in islands:
-		if isl["grid"].grow(1.0).has_point(Vector2(p.x, p.z)):
-			return true
-	return kind != "metro" and absf(p.x) <= REALM_HALF and absf(p.z) <= REALM_HALF
+var _plain_streets: Streets
 
 
-## Snaps a point onto the nearest street (roads run along every multiple of CELL).
+## Snaps a point onto the middle of the nearest street, or `lane_offset`
+## metres to one side of it.
 func snap_to_road(p: Vector3, lane_offset := 0.0) -> Vector3:
-	var g := _nearest_grid(p)
-	var out := p
-	out.x = clampf(out.x, g.position.x, g.end.x)
-	out.z = clampf(out.z, g.position.y, g.end.y)
-	var gx := roundf(out.x / CELL) * CELL
-	var gz := roundf(out.z / CELL) * CELL
-	if absf(out.x - gx) < absf(out.z - gz):
-		out.x = gx + lane_offset
-	else:
-		out.z = gz + lane_offset
-	out.y = 0.2
-	return out
+	var hit := streets_near(p).nearest(Vector2(p.x, p.z))
+	var at: Vector2 = hit["point"] + Streets.right_of(hit["dir"]) * lane_offset
+	return Vector3(at.x, 0.2, at.y)
 
 
 func nearest_road_point(p: Vector3) -> Vector3:
@@ -299,6 +289,17 @@ func landmark(name: String) -> Dictionary:
 		if l["name"] == name:
 			return l
 	return {}
+
+
+## A point on a building's plan, `local` metres from its middle, in the world.
+static func building_point(b: Dictionary, local: Vector2) -> Vector2:
+	return (b["rect"] as Rect2).get_center() + local.rotated(-float(b.get("yaw", 0.0)))
+
+
+## The four corners of a building on the map.
+static func footprint(b: Dictionary) -> PackedVector2Array:
+	var h: Vector2 = (b["rect"] as Rect2).size * 0.5
+	return PackedVector2Array([building_point(b, -h), building_point(b, Vector2(h.x, -h.y)), building_point(b, h), building_point(b, Vector2(-h.x, h.y))])
 
 
 func buildings_near(p: Vector3, radius: float) -> Array:
@@ -423,7 +424,9 @@ var _palm_mat: StandardMaterial3D
 var _concrete_mat: StandardMaterial3D
 var _dark_mat: StandardMaterial3D
 var _steel_mat: StandardMaterial3D
-var _road_mat: ShaderMaterial
+var _street_mat: ShaderMaterial      # asphalt with painted lines, along a street
+var _asphalt_mat: ShaderMaterial     # bare asphalt
+var _pavement_mat: ShaderMaterial    # pavements with a kerb round them
 var _glass_mats: Array = []
 var _glades_mats: Array = []
 
@@ -450,11 +453,13 @@ func _make_materials() -> void:
 	_dark_mat = _plain(Color("#1c1f24"), 0.4)
 	_steel_mat = _plain(Color("#8a2a22") if spec.get("earth", "") != "Earth-X" else Color("#2a2a2a"), 0.5)
 	_lamp_mat = _plain(Color("#ffe2a0"), 0.5, 0.2)
-	_road_mat = _make_road_material()
+	_street_mat = _make_road_material(0)
+	_asphalt_mat = _make_road_material(4)
+	_pavement_mat = _surface(preload("res://shaders/pavement.gdshader"), {"concrete": load(Facades.DIR + "T_Concrete_BaseColor.jpg"), "street": true})
 
 
-func _make_road_material() -> ShaderMaterial:
-	return _surface(ROAD_SHADER, {"asphalt": load(Facades.DIR + "T_Concrete_Asphalt_BaseColor.jpg"), "mode": 0})
+func _make_road_material(mode: int) -> ShaderMaterial:
+	return _surface(ROAD_SHADER, {"asphalt": load(Facades.DIR + "T_Concrete_Asphalt_BaseColor.jpg"), "mode": mode})
 
 
 func _surface(shader: Shader, params: Dictionary) -> ShaderMaterial:
@@ -468,8 +473,78 @@ func _surface(shader: Shader, params: Dictionary) -> ShaderMaterial:
 
 # --- Geometry helpers -------------------------------------------------------
 
+# Blocks are written as if they were square and lined up with the map. While a
+# frame is set, everything placed is moved, turned and stretched to where the
+# block really is between its streets.
+var _framed := false
+var _frame_from := Vector2.ZERO
+var _frame_to := Vector2.ZERO
+var _frame_yaw := 0.0
+var _frame_size := Vector2.ONE
+var _frame_mean := 1.0
+
+
+func _set_frame(from: Vector2, to: Vector2, yaw: float, size := Vector2.ONE) -> void:
+	_framed = true
+	_frame_from = from
+	_frame_to = to
+	_frame_yaw = yaw
+	_frame_size = size
+	_frame_mean = (size.x + size.y) * 0.5
+
+
+func _clear_frame() -> void:
+	_framed = false
+	_frame_yaw = 0.0
+	_frame_size = Vector2.ONE
+	_frame_mean = 1.0
+
+
+## Keeps the place but not the stretch, for things with a fixed size. Returns
+## what to hand back to _set_frame afterwards.
+func _hold_size(about: Vector2) -> Array:
+	var old := [_frame_from, _frame_to, _frame_yaw, _frame_size]
+	if _framed:
+		var at := _fp(Vector3(about.x, 0, about.y))
+		_set_frame(about, Vector2(at.x, at.z), _frame_yaw)
+	return old
+
+
+func _fp(p: Vector3) -> Vector3:
+	if not _framed:
+		return p
+	var q := Vector2((p.x - _frame_from.x) * _frame_size.x, (p.z - _frame_from.y) * _frame_size.y).rotated(-_frame_yaw) + _frame_to
+	return Vector3(q.x, p.y, q.y)
+
+
+func _fxf(xf: Transform3D) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, _frame_yaw) * xf.basis, _fp(xf.origin)) if _framed else xf
+
+
+func _put_parked(what: String, xf: Transform3D) -> void:
+	parked.append({"kind": what, "xform": _fxf(xf)})
+
+
+func _note_building(rect: Rect2, h: float, more := {}) -> void:
+	var c := _fp(Vector3(rect.get_center().x, 0, rect.get_center().y))
+	var size := rect.size * _frame_size
+	var b := {"rect": Rect2(Vector2(c.x, c.z) - size * 0.5, size), "h": h, "yaw": _frame_yaw}
+	b.merge(more)
+	buildings.append(b)
+
+
 ## Queues a box for instanced drawing and (optionally) adds it to collision.
 func add_box(center: Vector3, size: Vector3, m: Material, collide := true, rot_y := 0.0) -> void:
+	if _framed:
+		center = _fp(center)
+		var off := absf(wrapf(rot_y, -PI * 0.5, PI * 0.5))
+		if off < 0.2:
+			size = Vector3(size.x * _frame_size.x, size.y, size.z * _frame_size.y)
+		elif off > PI * 0.5 - 0.2:
+			size = Vector3(size.x * _frame_size.y, size.y, size.z * _frame_size.x)
+		else:
+			size = Vector3(size.x * _frame_mean, size.y, size.z * _frame_mean)
+		rot_y += _frame_yaw
 	var basis := Basis(Vector3.UP, rot_y) * Basis.from_scale(size)
 	if not _instances.has(m):
 		_instances[m] = []
@@ -485,6 +560,7 @@ func add_box(center: Vector3, size: Vector3, m: Material, collide := true, rot_y
 
 ## A box with any orientation (ramps), drawn and (optionally) solid.
 func add_box_xf(xf: Transform3D, size: Vector3, m: Material, collide := true) -> void:
+	xf = _fxf(xf)
 	if not _instances.has(m):
 		_instances[m] = []
 	_instances[m].append(xf * Transform3D(Basis.from_scale(size), Vector3.ZERO))
@@ -500,10 +576,10 @@ func add_box_xf(xf: Transform3D, size: Vector3, m: Material, collide := true) ->
 func add_cylinder_collision(center: Vector3, radius: float, height: float) -> void:
 	var cs := CollisionShape3D.new()
 	var cyl := CylinderShape3D.new()
-	cyl.radius = radius
+	cyl.radius = radius * _frame_mean
 	cyl.height = height
 	cs.shape = cyl
-	cs.position = center
+	cs.position = _fp(center)
 	_body.add_child(cs)
 
 
@@ -511,7 +587,7 @@ func _add_building(rect: Rect2, height: float, m: Material) -> void:
 	var c := rect.get_center()
 	add_box(Vector3(c.x, height * 0.5, c.y), Vector3(rect.size.x, height, rect.size.y), m)
 	add_box(Vector3(c.x, height + 0.3, c.y), Vector3(rect.size.x + 0.6, 0.6, rect.size.y + 0.6), _roof_mat, true)
-	buildings.append({"rect": rect, "h": height})
+	_note_building(rect, height)
 	_building_details(rect, height, m)
 
 
@@ -605,6 +681,8 @@ func _mesh_instance(mesh: Mesh, xform: Transform3D, m: Material) -> MeshInstance
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.material_override = m
+	if _framed:
+		xform = _fxf(Transform3D(Basis.from_scale(Vector3(_frame_mean, 1.0, _frame_mean)) * xform.basis, xform.origin))
 	mi.transform = xform
 	add_child(mi)
 	return mi
@@ -615,7 +693,7 @@ func add_mesh(mesh: Mesh, m: Material, xf: Transform3D) -> void:
 	var key := [mesh, m]
 	if not _mesh_sets.has(key):
 		_mesh_sets[key] = []
-	_mesh_sets[key].append(xf)
+	_mesh_sets[key].append(_fxf(xf))
 
 
 ## Everything queued is drawn in square tiles, so what is behind you or far
@@ -669,6 +747,7 @@ func _flush_set(mesh: Mesh, m: Material, list: Array) -> void:
 
 
 func _add_landmark(name: String, pos: Vector3, district: String, door := "") -> void:
+	pos = _fp(pos)
 	landmarks.append({"name": name, "pos": pos, "district": district})
 	if door != "" and not interior_slots.has(door):
 		doors.append({"name": name, "pos": pos, "interior": door})
@@ -677,6 +756,7 @@ func _add_landmark(name: String, pos: Vector3, district: String, door := "") -> 
 # --- Plazas, lots, building sites, courts and gas stations --------------------
 
 func _interactable(name: String, pos: Vector3, what: String, data := "") -> void:
+	pos = _fp(pos)
 	doors.append({"name": name, "pos": pos, "interior": what, "data": data})
 	if what in ["subway", "food_cart", "vending", "atm", "phone_booth", "hoop", "fountain"]:
 		points.append({"kind": what, "pos": pos})
@@ -725,7 +805,7 @@ func _build_parking(rect: Rect2) -> void:
 			var x := c.x - 24.0 + k * 5.2
 			add_box(Vector3(x - 2.6, 0.22, z), Vector3(0.12, 0.02, 5.0), line, false)
 			if rng.randf() < 0.55:
-				parked.append({"kind": "car", "xform": Transform3D(Basis(Vector3.UP, 0.0 if row == 0 else PI), Vector3(x, 0.6, z))})
+				_put_parked("car", Transform3D(Basis(Vector3.UP, 0.0 if row == 0 else PI), Vector3(x, 0.6, z)))
 	_vending(Vector3(c.x + 26.0, 0, c.y))
 
 
@@ -744,7 +824,7 @@ func _build_construction(rect: Rect2, index: int) -> void:
 			for pz in 3:
 				var p := Vector3(fr.position.x + px * fr.size.x / 3.0, y + 2.0, fr.position.y + pz * fr.size.y / 2.0)
 				add_box(p, Vector3(0.4, 4.0, 0.4), steel, true)
-	buildings.append({"rect": fr, "h": floors * 4.0 + 4.0})
+	_note_building(fr, floors * 4.0 + 4.0)
 	# Tower crane
 	var cp := Vector3(rect.end.x - 8.0, 0, rect.position.y + 8.0)
 	var ch := floors * 4.0 + 30.0
@@ -830,7 +910,7 @@ func _subway(p: Vector3, index: int) -> void:
 	for sx in [-1.0, 1.0]:
 		add_box(p + Vector3(sx * 2.0, 0.7, 0), Vector3(0.12, 1.4, 3.0), _steel_mat, false)
 	add_box(p + Vector3(0, 0.12, 0.2), Vector3(3.6, 0.12, 2.4), _dark_mat, false)
-	subways.append({"name": name, "pos": p + Vector3(0, 0.5, -2.2), "island": index})
+	subways.append({"name": name, "pos": _fp(p + Vector3(0, 0.5, -2.2)), "island": index})
 	_interactable("Take the subway", p + Vector3(0, 0.5, -2.2), "subway", name)
 
 
@@ -899,28 +979,24 @@ func _build_island(index: int) -> void:
 	var land := Rect2(c.x - LAND, c.y - LAND, LAND * 2.0, LAND * 2.0)
 	var grid := Rect2(c.x - HALF, c.y - HALF, HALF * 2.0, HALF * 2.0)
 	islands.append({"name": name, "center": c, "land": land, "grid": grid, "style": st, "index": index})
-	# Solid ground at street level, a green belt round the edge and the streets.
+	var streets := Streets.for_city(index, c, N, landmark_cells(index))
+	islands[-1]["streets"] = streets
+	# Solid ground at street level, then the streets and the grass round them.
 	var ground := CollisionShape3D.new()
 	var slab := BoxShape3D.new()
 	slab.size = Vector3(LAND * 2.0, 3.0, LAND * 2.0)
 	ground.shape = slab
 	ground.position = Vector3(c.x, -1.5, c.y)
 	_body.add_child(ground)
-	var edge := HALF + ROAD * 0.5
-	var belt := LAND - edge
-	for side in [-1.0, 1.0]:
-		add_box(Vector3(c.x, -0.5, c.y + side * (edge + belt * 0.5)), Vector3(LAND * 2.0, 1.0, belt), _grass_mat, false)
-		add_box(Vector3(c.x + side * (edge + belt * 0.5), -0.5, c.y), Vector3(belt, 1.0, edge * 2.0), _grass_mat, false)
-	var asphalt := PlaneMesh.new()
-	asphalt.size = Vector2(edge * 2.0, edge * 2.0)
-	_mesh_instance(asphalt, Transform3D(Basis(), Vector3(c.x, 0.03, c.y)), _road_mat)
+	StreetMesh.build(self, streets, land, index)
 	_plant_belt(index, c)
 	for i in N:
 		for j in N:
 			_build_block(index, i, j)
-	_build_streetlights(c)
+	_clear_frame()
+	_dress_streets(index, streets)
 	if index == 4 and not spec.get("ruined", false):
-		ElevatedRail.build(self, c)
+		ElevatedRail.build(self, streets)
 	_build_shore(index, c)
 	_build_island_landmarks(index, c)
 	landmarks.append({"name": name + " Downtown", "pos": snap_to_road(Vector3(c.x, 0, c.y)) + Vector3.UP * 0.5, "district": name})
@@ -932,10 +1008,12 @@ func _plant_belt(index: int, c: Vector2) -> void:
 	if spec.get("ruined", false):
 		return
 	var palms: bool = STYLES[index].get("palms", false)
-	for k in 260:
-		var along := drng.randf_range(-LAND + 6.0, LAND - 6.0)
-		var out := drng.randf_range(HALF + ROAD * 0.5 + 6.0, LAND - 4.0) * (1.0 if drng.randf() < 0.5 else -1.0)
-		var p := Vector3(c.x + along, 0, c.y + out) if drng.randf() < 0.5 else Vector3(c.x + out, 0, c.y + along)
+	var streets: Streets = islands[-1]["streets"]
+	for k in 900:
+		var p := Vector3(c.x + drng.randf_range(-LAND + 5.0, LAND - 5.0), 0, c.y + drng.randf_range(-LAND + 5.0, LAND - 5.0))
+		var flat := Vector2(p.x, p.z)
+		if Geometry2D.is_point_in_polygon(flat, streets.outline) or streets.nearest(flat)["distance"] < 14.0:
+			continue
 		if absf(p.x - c.x) < 24.0 or absf(p.z - c.y) < 24.0 or Terrain.road_distance(p.x, p.z) < 26.0:
 			continue
 		var roll := drng.randf()
@@ -944,33 +1022,55 @@ func _plant_belt(index: int, c: Vector2) -> void:
 
 ## Queues a plant.
 func plant(what: String, p: Vector3, size := 1.0) -> void:
+	tree_spots.append(_fp(p))
 	if not _plants.has(what):
 		_plants[what] = []
-	_plants[what].append(Transform3D(Basis(Vector3.UP, drng.randf() * TAU).scaled(Vector3.ONE * size), p))
+	_plants[what].append(Transform3D(Basis(Vector3.UP, drng.randf() * TAU).scaled(Vector3.ONE * size), _fp(p)))
 
 
-## Trees in planted pits along the kerb, every 16 m, and manhole covers.
-func _street_trees(index: int, rect: Rect2) -> void:
+## Moves what is built next to where this block lies between its streets.
+## Returns how much of a full-size block fits.
+func _frame_block(index: int, i: int, j: int, rigid: bool) -> Vector2:
+	var fit: Dictionary = (islands[-1]["streets"] as Streets).fit(i, j, rigid)
+	_set_frame(_block_rect(ISLAND_CENTERS[index], i, j).get_center(), fit["at"], fit["yaw"], fit["size"])
+	return fit["size"]
+
+
+## The same stretch both ways, for blocks with round or angled things in them.
+func _even_frame() -> void:
+	var k := minf(_frame_size.x, _frame_size.y)
+	_set_frame(_frame_from, _frame_to, _frame_yaw, Vector2(k, k))
+
+
+## Trees in planted pits along the kerb, every 16 m.
+func _street_trees(index: int, i: int, j: int) -> void:
 	if spec.get("ruined", false) or kind != "metro":
 		return
 	var palms: bool = STYLES[index].get("palms", false)
 	var green: bool = STYLES[index]["trees"]
-	for side in 4:
+	var streets: Streets = islands[-1]["streets"]
+	for s in 4:
 		if not green and drng.randf() < 0.55:
 			continue
-		for k in 4:
-			var t := 9.0 + k * 15.5
+		var side := streets.side(i, j, s)
+		var e: Dictionary = streets.edges[side[0]]
+		if not e["open"]:
+			continue
+		var t := 17.0
+		while t < float(e["length"]) - 16.0:
+			var spot := streets.at(side[0], t)
+			t += 15.5
 			if drng.randf() < 0.2:
 				continue
-			var p := Vector2(rect.position.x + t, rect.position.y + 1.1)
-			match side:
-				1: p = Vector2(rect.position.x + t, rect.end.y - 1.1)
-				2: p = Vector2(rect.position.x + 1.1, rect.position.y + t)
-				3: p = Vector2(rect.end.x - 1.1, rect.position.y + t)
-			add_box(Vector3(p.x, 0.17, p.y), Vector3(1.3, 0.04, 1.3), _shared("#3d3226"), false)
+			var d: Vector2 = spot[1] if side[1] else -spot[1]
+			var p: Vector2 = spot[0] + Streets.right_of(d) * (ROAD * 0.5 + 1.1)
+			add_box(Vector3(p.x, 0.17, p.y), Vector3(1.3, 0.04, 1.3), _shared("#3d3226"), false, -d.angle())
 			plant("palm" if palms else "street", Vector3(p.x, 0.1, p.y), drng.randf_range(0.8, 1.1))
-	var cover := Facades.piece("Prop_ManholeCover")
-	add_mesh(cover, null, Transform3D(Basis.from_scale(Vector3(0.9, 0.4, 0.9)), Vector3(rect.position.x + drng.randf_range(8, 56), 0.035, rect.position.y - 5.0)))
+	var road := streets.side(i, j, 0)
+	if streets.edges[road[0]]["open"]:
+		var spot := streets.at(road[0], drng.randf_range(16, 60))
+		var lid: Vector2 = spot[0] + Streets.right_of(spot[1]) * 3.0
+		add_mesh(Facades.piece("Prop_ManholeCover"), null, Transform3D(Basis.from_scale(Vector3(0.9, 0.4, 0.9)), Vector3(lid.x, 0.055, lid.y)))
 
 
 func _block_rect(c: Vector2, i: int, j: int) -> Rect2:
@@ -992,16 +1092,32 @@ const LANDMARK_BLOCKS := {
 }
 
 
+## The blocks of a city (counted across the whole city) that hold landmarks.
+static func landmark_cells(index: int) -> Array:
+	return LANDMARK_BLOCKS[index].keys().map(func(k: Vector2i) -> Vector2i: return k + Vector2i(LM_OFF, LM_OFF))
+
+
+## Farmland rather than town, in a country city.
+static func is_field(index: int, i: int, j: int) -> bool:
+	return STYLES[index].get("rural", false) and absi(i - LM_OFF - 3) + absi(j - LM_OFF - 3) > 1
+
+
 func _build_block(index: int, i: int, j: int) -> void:
+	_clear_frame()
 	var c: Vector2 = ISLAND_CENTERS[index]
 	var st: Dictionary = STYLES[index]
 	var rect := _block_rect(c, i, j)
 	var bc := rect.get_center()
-	add_box(Vector3(bc.x, 0.08, bc.y), Vector3(BLOCK, 0.16, BLOCK), _sidewalk_mat, false)
 	var key := Vector2i(i - LM_OFF, j - LM_OFF)
 	var reserved: Dictionary = LANDMARK_BLOCKS[index]
-	if not (st.get("rural", false) and absi(key.x - 3) + absi(key.y - 3) > 1):
-		_street_trees(index, rect)
+	var fields := is_field(index, i, j)
+	if not fields:
+		_street_trees(index, i, j)
+	var fit := _frame_block(index, i, j, reserved.has(key))
+	if islands[-1]["streets"].corners.has(Vector2i(i, j)):
+		_even_frame()
+		_build_park(rect, false, st.get("palms", false))
+		return
 	if reserved.has(key):
 		var what: String = reserved[key]
 		if what == "park":
@@ -1009,29 +1125,36 @@ func _build_block(index: int, i: int, j: int) -> void:
 		elif what == "court":
 			_build_court(rect)
 		return
-	if st.get("rural", false) and absi(key.x - 3) + absi(key.y - 3) > 1:
+	if fields:
 		_build_farm(rect)
 		return
 	var glades := index == 0 and i >= 5 and j >= 5
 	var edge := i == 0 or j == 0 or i == N - 1 or j == N - 1
-	if not edge and rng.randf() < 0.05:
+	# Slivers too narrow to build on become pocket parks.
+	if minf(fit.x, fit.y) < 0.55 or (not edge and rng.randf() < 0.05):
+		_even_frame()
 		_build_park(rect, false, st.get("palms", false))
 		return
 	if not st.get("rural", false) and not spec.get("ruined", false) and kind == "metro":
 		var roll := rng.randf()
 		if roll < 0.035 and not edge:
+			_even_frame()
 			_build_plaza(rect)
 			return
 		elif roll < 0.06:
+			_even_frame()
 			_build_parking(rect)
 			return
 		elif roll < 0.08:
+			_even_frame()
 			_build_construction(rect, index)
 			return
 		elif roll < 0.095:
+			_even_frame()
 			_build_hoops(rect)
 			return
 		elif roll < 0.11 and edge:
+			_even_frame()
 			_build_gas_station(rect)
 			return
 	_street_props(rect, index)
@@ -1092,7 +1215,7 @@ func _build_block(index: int, i: int, j: int) -> void:
 			var tc := tower.get_center()
 			add_box(Vector3(tc.x, podium + (h - podium) * 0.5, tc.y), Vector3(tower.size.x, h - podium, tower.size.y), m)
 			add_box(Vector3(tc.x, h + 0.3, tc.y), Vector3(tower.size.x + 0.6, 0.6, tower.size.y + 0.6), _roof_mat)
-			buildings.append({"rect": tower, "h": h})
+			_note_building(tower, h, {"upper": true})
 			if spec.get("neon", false):
 				add_box(Vector3(tc.x, h + 15.0, tc.y), Vector3(1.0, 30.0, 1.0), _plain(Color("#3affff"), 0.3, 3.0), false)
 		else:
@@ -1110,14 +1233,14 @@ func _build_block(index: int, i: int, j: int) -> void:
 			add_box(Vector3(fr.get_center().x, h * 0.5, fr.position.y - 0.6), Vector3(3.0, h * 0.9, 1.0), _steel_mat, false)
 	for side in 4:
 		if not spec.get("ruined", false) and rng.randf() < 0.45:
-			_park_car(rect, side)
+			_park_car(index, i, j, side)
 	if not spec.get("ruined", false) and rng.randf() < 0.55:
 		# Street furniture along the curb.
 		var kinds := ["bench", "hydrant", "mailbox", "dumpster", "newsbox", "hydrant", "bench"]
 		var k: String = kinds[rng.randi() % kinds.size()]
 		var along := rng.randf_range(rect.position.x + 6.0, rect.end.x - 6.0)
 		var fp := Vector3(along, 0.2, rect.position.y + 1.6)
-		parked.append({"kind": k, "xform": Transform3D(Basis(Vector3.UP, PI if k == "bench" else 0.0), fp)})
+		_put_parked(k, Transform3D(Basis(Vector3.UP, PI if k == "bench" else 0.0), fp))
 
 
 static var _gable: PrismMesh
@@ -1134,6 +1257,7 @@ func _house(lot: Rect2, index: int) -> void:
 		_gable.size = Vector3.ONE
 	var c := lot.get_center()
 	add_box(Vector3(c.x, 0.17, c.y), Vector3(lot.size.x, 0.12, lot.size.y), _grass_mat, false)
+	var old := _hold_size(c)
 	var north := c.y < snappedf(c.y, CELL) or fposmod(c.y, CELL) < CELL * 0.5
 	var f := -1.0 if north else 1.0           # which way the front door faces
 	var w := drng.randf_range(9.5, 12.5)
@@ -1174,7 +1298,9 @@ func _house(lot: Rect2, index: int) -> void:
 	for s in [-1.0, 1.0]:
 		plant("bush", Vector3(c.x + s * w * 0.4, 0.15, front + f * 0.9), 0.6)
 	plant("oak", Vector3(c.x + w * 0.62, 0.1, c.y - f * d * 0.75), 0.9)
-	buildings.append({"rect": Rect2(c.x - w * 0.5, c.y - d * 0.5, w, d), "h": top + 0.4, "house": true})
+	_note_building(Rect2(c.x - w * 0.5, c.y - d * 0.5, w, d), top + 0.4, {"house": true})
+	if _framed:
+		_set_frame(old[0], old[1], old[2], old[3])
 
 
 var _shared_mats: Dictionary = {}
@@ -1202,7 +1328,7 @@ func _gothic_crown(r: Rect2, h: float, m: Material) -> void:
 		add_box(Vector3(c.x, h + 6.0, c.y), Vector3(w.x, 12.0, w.y), m)
 		add_box(Vector3(c.x, h + 15.0, c.y), Vector3(w.x * 0.5, 6.0, w.y * 0.5), m)
 		add_box(Vector3(c.x, h + 30.0, c.y), Vector3(1.2, 24.0, 1.2), _dark_mat, false)
-		buildings.append({"rect": Rect2(c - w * 0.5, w), "h": h + 12.0})
+		_note_building(Rect2(c - w * 0.5, w), h + 12.0, {"upper": true})
 	for k in 4:
 		var corner := Vector2(r.position.x + (1.5 if k % 2 == 0 else r.size.x - 1.5), r.position.y + (1.5 if k < 2 else r.size.y - 1.5))
 		add_box(Vector3(corner.x, h + 1.4, corner.y), Vector3(1.2, 1.6, 1.8), _dark_mat, false, k * PI * 0.5)
@@ -1258,31 +1384,26 @@ func _ruin(r: Rect2, h: float, m: Material) -> void:
 	add_box(Vector3(c.x + r.size.x * 0.6, 1.0, c.y), Vector3(6, 2, 6), _concrete_mat, true, rng.randf() * PI)
 
 
-func _park_car(rect: Rect2, side: int) -> void:
-	var t := rng.randf_range(0.15, 0.85)
-	var pos := Vector3.ZERO
-	var rot := 0.0
-	var kerb := ROAD * 0.5 - 2.2
-	match side:
-		0:
-			pos = Vector3(rect.position.x + rect.size.x * t, 0.1, rect.position.y - (ROAD * 0.5 - kerb))
-			rot = PI * 0.5
-		1:
-			pos = Vector3(rect.position.x + rect.size.x * t, 0.1, rect.end.y + (ROAD * 0.5 - kerb))
-			rot = -PI * 0.5
-		2:
-			pos = Vector3(rect.position.x - (ROAD * 0.5 - kerb), 0.1, rect.position.y + rect.size.y * t)
-			rot = 0.0
-		3:
-			pos = Vector3(rect.end.x + (ROAD * 0.5 - kerb), 0.1, rect.position.y + rect.size.y * t)
-			rot = PI
-	parked.append({"kind": "bike" if rng.randf() < 0.15 else "car", "xform": Transform3D(Basis(Vector3.UP, rot), pos)})
+## A car at the kerb on one side of a block.
+func _park_car(index: int, i: int, j: int, s: int) -> void:
+	var t := rng.randf_range(0.22, 0.78)
+	var what := "bike" if rng.randf() < 0.15 else "car"
+	var streets: Streets = islands[-1]["streets"]
+	var side := streets.side(i, j, s)
+	var e: Dictionary = streets.edges[side[0]]
+	if not e["open"]:
+		return
+	var spot := streets.at(side[0], float(e["length"]) * t)
+	# Block on the left of the car's nose means it faces along traffic there.
+	var d: Vector2 = -spot[1] if side[1] else spot[1]
+	var p: Vector2 = spot[0] + Streets.right_of(-d) * (ROAD * 0.5 - 2.2)
+	parked.append({"kind": what, "xform": Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.y)), Vector3(p.x, 0.1, p.y))})
 
 
 func _scatter_crates(rect: Rect2, count: int) -> void:
 	for k in count:
 		var p := Vector3(rng.randf_range(rect.position.x, rect.end.x), 0.2, rect.end.y - rng.randf_range(0.5, 3.5))
-		parked.append({"kind": "crate", "xform": Transform3D(Basis(Vector3.UP, rng.randf() * TAU), p)})
+		_put_parked("crate", Transform3D(Basis(Vector3.UP, rng.randf() * TAU), p))
 
 
 func _tree(p: Vector3, palm := false) -> void:
@@ -1291,13 +1412,18 @@ func _tree(p: Vector3, palm := false) -> void:
 		rng.randf()
 		rng.randf()
 		rng.randf()
-	var at := Vector3(p.x, maxf(0.05, Terrain.height_at(p.x, p.z)) if kind == "metro" else 0.05, p.z)
+	var w := _fp(p)
+	var at := Vector3(p.x, maxf(0.05, Terrain.height_at(w.x, w.z)) if kind == "metro" else 0.05, p.z)
 	plant("palm" if palm else "oak", at, drng.randf_range(0.8, 1.25))
 	add_cylinder_collision(at + Vector3.UP * 2.0, 0.35, 4.0)
 
 
 func _build_park(rect: Rect2, big: bool, palms := false) -> void:
-	parks.append(rect)
+	var lawn := PackedVector2Array()
+	for q in [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]:
+		var w := _fp(Vector3(q.x, 0, q.y))
+		lawn.append(Vector2(w.x, w.z))
+	parks.append(lawn)
 	var c := rect.get_center()
 	add_box(Vector3(c.x, 0.2, c.y), Vector3(rect.size.x - 4.0, 0.1, rect.size.y - 4.0), _grass_mat, false)
 	# Crossing paths, a ring round the middle, hedges at the corners.
@@ -1345,19 +1471,49 @@ func _build_court(rect: Rect2) -> void:
 		_hoop(Vector3(c.x + side * 13.2, 3.1, c.y), side)
 
 
-func _build_streetlights(c: Vector2) -> void:
+## Lamps along every street, signals at the junctions, and trees and benches
+## down the streets that are closed to traffic.
+func _dress_streets(index: int, streets: Streets) -> void:
 	var pole := _plain(Color("#2a2c30"), 0.5)
-	for i in range(N + 1):
-		for j in range(N + 1):
-			if (i + j) % 2 == 1:
-				if i > 0 and j > 0 and i < N and j < N:
-					_traffic_light(Vector3(c.x - HALF + i * CELL, 0, c.y - HALF + j * CELL))
-				continue
-			var x := c.x - HALF + i * CELL + ROAD * 0.5 + 1.0
-			var z := c.y - HALF + j * CELL + ROAD * 0.5 + 1.0
-			add_box(Vector3(x, 3.5, z), Vector3(0.25, 7.0, 0.25), pole, false)
-			add_box(Vector3(x - 0.8, 7.0, z - 0.8), Vector3(1.8, 0.15, 0.3), pole, false, PI * 0.25)
-			add_box(Vector3(x - 1.3, 6.85, z - 1.3), Vector3(0.6, 0.15, 0.6), _lamp_mat, false, PI * 0.25)
+	var rural: bool = STYLES[index].get("rural", false)
+	var ruined: bool = spec.get("ruined", false)
+	for k in streets.edges.size():
+		var e: Dictionary = streets.edges[k]
+		var length: float = e["length"]
+		if e["open"]:
+			for t in ([0.5] if rural else [0.27, 0.73]):
+				var spot := streets.at(k, length * t)
+				var s := 1.0 if (t < 0.4) != (k % 2 == 0) else -1.0
+				var out: Vector2 = Streets.right_of(spot[1]) * s
+				var p: Vector2 = spot[0] + out * (ROAD * 0.5 + 0.8)
+				var arm: Vector2 = p - out * 1.1
+				var yaw := -out.angle()
+				add_box(Vector3(p.x, 3.5, p.y), Vector3(0.2, 7.0, 0.2), pole, false, yaw)
+				add_box(Vector3(arm.x, 7.0, arm.y), Vector3(2.4, 0.13, 0.2), pole, false, yaw)
+				add_box(Vector3(arm.x - out.x, 6.88, arm.y - out.y), Vector3(0.8, 0.14, 0.4), _lamp_mat, false, yaw)
+		elif not ruined and not rural and streets.adj[e["a"]].size() + streets.adj[e["b"]].size() > 0:
+			var t := 16.0
+			while t < length - 14.0:
+				var spot := streets.at(k, t)
+				var p := Vector3(spot[0].x, 0.12, spot[0].y)
+				var yaw: float = -(spot[1] as Vector2).angle()
+				if int(t) % 3 == 0:
+					add_box(p + Vector3.UP * 0.4, Vector3(2.2, 0.5, 0.7), _trunk_mat, true, yaw)
+				else:
+					add_box(p + Vector3.UP * 0.2, Vector3(3.0, 0.4, 1.6), _concrete_mat, true, yaw)
+					plant("palm" if STYLES[index].get("palms", false) else "street", p + Vector3.UP * 0.2, drng.randf_range(0.8, 1.05))
+				t += 11.0
+	if rural:
+		return
+	for node in streets.adj.size():
+		if streets.adj[node].size() >= 3 and (node * 7) % 5 < 3:
+			var way: Array = streets.adj[node][0]
+			var e: Dictionary = streets.edges[way[0]]
+			var at := streets.nodes[node]
+			var d: Vector2 = (e["pts"][1] - e["pts"][0]) if way[1] else (e["pts"][-2] - e["pts"][-1])
+			_set_frame(at, at, -d.angle())
+			_traffic_light(Vector3(at.x, 0, at.y))
+			_clear_frame()
 
 
 ## Signals on two corners of a junction, on arms over the lanes.
@@ -1469,6 +1625,7 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 		var rect := _block_rect(c, key.x + LM_OFF, key.y + LM_OFF)
 		var bc := rect.get_center()
 		var base := Vector3(bc.x, 0, bc.y)
+		_frame_block(index, key.x + LM_OFF, key.y + LM_OFF, true)
 		var front := Vector3(bc.x, 0.5, rect.position.y - 4.0)
 		var district: String = DISTRICTS[index]
 		match what:
@@ -1481,7 +1638,7 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 				add_box(Vector3(bc.x, 4.5, rect.position.y + 11.5), Vector3(12.0, 1.0, 0.4), _plain(Color("#3aff6a"), 0.4, 3.0), false)
 				_add_landmark("Verdant", front, "The Glades", "bunker")
 				# The Arrowbike, parked outside.
-				parked.append({"kind": "bike", "xform": Transform3D(Basis(Vector3.UP, PI * 0.5), front + Vector3(9.0, -0.4, 1.0))})
+				_put_parked("bike", Transform3D(Basis(Vector3.UP, PI * 0.5), front + Vector3(9.0, -0.4, 1.0)))
 			"scpd":
 				_add_building(rect.grow(-8.0), 26.0, facade_mats[0][2])
 				_add_landmark("SCPD", front, district)
@@ -1558,7 +1715,7 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 				silo.height = 18.0
 				_mesh_instance(silo, Transform3D(Basis(), Vector3(rect.end.x - 6.0, 9.0, rect.end.y - 6.0)), _plain(Color("#b8bcc0"), 0.5))
 				add_cylinder_collision(Vector3(rect.end.x - 6.0, 9.0, rect.end.y - 6.0), 3.2, 18.0)
-				add_box(Vector3(bc.x, 0.18, bc.y), Vector3(BLOCK - 2.0, 0.1, BLOCK - 2.0), _grass_mat, false)
+				add_box(Vector3(bc.x, 0.119, bc.y), Vector3(BLOCK - 2.0, 0.1, BLOCK - 2.0), _grass_mat, false)
 				_add_landmark("Kent Farm", Vector3(rect.position.x + 41.0, 0.5, rect.position.y + 20.0), district, "kent_barn")
 			"jsa_hq":
 				var brick := _plain(Color("#7a3a2a"))
@@ -1639,12 +1796,13 @@ func _build_island_landmarks(index: int, c: Vector2) -> void:
 				_add_landmark("The Pit Stop", Vector3(bc.x, 0.5, rect.position.y + 6.0), district)
 			"whitmore_house":
 				_farmhouse(Rect2(rect.position + Vector2(18, 14), Vector2(24, 18)), _plain(Color("#e8e0cc")))
-				add_box(Vector3(bc.x, 0.18, bc.y), Vector3(BLOCK - 2.0, 0.1, BLOCK - 2.0), _grass_mat, false)
+				add_box(Vector3(bc.x, 0.119, bc.y), Vector3(BLOCK - 2.0, 0.1, BLOCK - 2.0), _grass_mat, false)
 				_add_landmark("Courtney's House", Vector3(bc.x, 0.5, rect.position.y + 8.0), district)
 			"clinic":
 				_add_building(rect.grow(-10.0), 14.0, _plain(Color("#d8d0c4")))
 				add_box(Vector3(bc.x, 9.0, rect.position.y + 9.7), Vector3(3.0, 3.0, 0.3), _plain(Color("#e03030"), 0.4, 2.0), false)
 				_add_landmark("Freeland Clinic", front, district)
+	_clear_frame()
 
 
 func _build_bay_landmarks() -> void:
@@ -1680,12 +1838,12 @@ func _hollow(r: Rect2, room: String, total_h: float, m: Material) -> void:
 	if total_h > base_h:
 		add_box(Vector3(c.x, (base_h + total_h) * 0.5, c.y), Vector3(r.size.x, total_h - base_h, r.size.y), m)
 	add_box(Vector3(c.x, total_h + 0.3, c.y), Vector3(r.size.x + 0.6, 0.6, r.size.y + 0.6), _roof_mat, true)
-	buildings.append({"rect": r, "h": total_h})
+	_note_building(r, total_h)
 	# A lit entrance so it's easy to spot from the street.
 	add_box(Vector3(c.x, dh + 0.25, r.position.y - 0.25), Vector3(dw + 1.2, 0.35, 1.0), _plain(Color("#ffe2a0"), 0.4, 2.5), false)
 	# The room sits just behind the doorway, turned to face the street.
 	var origin := Vector3(c.x, 0.18, r.position.y + t + 0.05 + size.z * 0.5)
-	interior_slots[room] = {"origin": origin, "yaw": PI}
+	interior_slots[room] = {"origin": _fp(origin), "yaw": PI + _frame_yaw}
 
 
 ## A skyscraper with a walk-in lobby (and an elevator down from the roof).
@@ -1695,8 +1853,8 @@ func _hollow_tower(r: Rect2, room: String, h: float, m: Material, crown: Color) 
 	add_box(Vector3(c.x, h - 4.0, c.y), Vector3(r.size.x + 0.4, 1.2, r.size.y + 0.4), _plain(crown, 0.5, 2.0), false)
 	add_box(Vector3(c.x, h + 12.0, c.y), Vector3(0.6, 24.0, 0.6), _plain(Color("#aaaaaa")), false)
 	add_box(Vector3(c.x + 6.0, h + 1.6, c.y + 6.0), Vector3(3.0, 2.6, 3.0), _concrete_mat)
-	doors.append({"name": "Elevator down to the lobby", "pos": Vector3(c.x + 6.0, h + 1.1, c.y + 3.8), "interior": room})
-	roofs[room] = Vector3(c.x + 6.0, h + 1.2, c.y + 2.5)
+	doors.append({"name": "Elevator down to the lobby", "pos": _fp(Vector3(c.x + 6.0, h + 1.1, c.y + 3.8)), "interior": room})
+	roofs[room] = _fp(Vector3(c.x + 6.0, h + 1.2, c.y + 2.5))
 
 
 func _tower(r: Rect2, h: float, m: Material, crown: Color) -> void:
@@ -1725,7 +1883,7 @@ func _star_labs(base: Vector3) -> void:
 			continue
 		add_box(base + dir * 25.0 + Vector3.UP * 3.5, Vector3(TAU * 25.0 / segs + 0.4, 7.0, 1.0), facade_mats[2][0], true, -ang)
 	add_box(base + Vector3(0, 6.9, 0), Vector3(48, 0.4, 48), _plain(Color("#cfd6dd")), false)
-	interior_slots["star_labs"] = {"origin": base + Vector3(0, 0.18, 0), "yaw": PI}
+	interior_slots["star_labs"] = {"origin": _fp(base + Vector3(0, 0.18, 0)), "yaw": PI + _frame_yaw}
 	var ring := TorusMesh.new()
 	ring.inner_radius = 22.0
 	ring.outer_radius = 26.5
@@ -1743,11 +1901,11 @@ func _star_labs(base: Vector3) -> void:
 	var tb := BoxShape3D.new()
 	tb.size = Vector3(26, 1, 26)
 	top.shape = tb
-	top.position = base + Vector3(0, 18.5, 0)
+	top.transform = _fxf(Transform3D(Basis(), base + Vector3(0, 18.5, 0)))
 	_body.add_child(top)
 	# Entrance canopy facing the road
 	add_box(base + Vector3(0, 4.5, -27.0), Vector3(12.0, 0.5, 6.0), _plain(Color("#cfd6dd")), false)
-	buildings.append({"rect": Rect2(base.x - 25, base.z - 25, 50, 50), "h": 18.0})
+	_note_building(Rect2(base.x - 25, base.z - 25, 50, 50), 18.0)
 
 
 func _build_iron_heights() -> void:
@@ -1810,7 +1968,7 @@ func _build_western() -> void:
 	var sand := _plain(Color("#c8a874"))
 	add_box(Vector3(0, -1.5, 0), Vector3(SEA * 0.6, 3.0, SEA * 0.6), sand)
 	var grid := Rect2(-REALM_HALF, -REALM_HALF, REALM_HALF * 2.0, REALM_HALF * 2.0)
-	islands.append({"name": "Old West", "center": Vector2.ZERO, "land": Rect2(-SEA, -SEA, SEA * 2.0, SEA * 2.0), "grid": grid, "style": STYLES[3], "index": 3})
+	islands.append({"name": "Old West", "center": Vector2.ZERO, "land": Rect2(-SEA, -SEA, SEA * 2.0, SEA * 2.0), "grid": grid, "style": STYLES[3], "index": 3, "streets": Streets.plain(grid)})
 	var dirt := PlaneMesh.new()
 	dirt.size = Vector2(ROAD * 1.5, REALM_HALF * 2.0)
 	_mesh_instance(dirt, Transform3D(Basis(), Vector3(0, 0.02, 0)), _plain(Color("#a88a5a")))
@@ -1846,7 +2004,7 @@ func _build_western() -> void:
 ## A floating realm: a platform with a single road grid so spawning works.
 func _realm_island(name: String, size: float) -> void:
 	var grid := Rect2(-REALM_HALF, -REALM_HALF, REALM_HALF * 2.0, REALM_HALF * 2.0)
-	islands.append({"name": name, "center": Vector2.ZERO, "land": Rect2(-size, -size, size * 2.0, size * 2.0), "grid": grid, "style": STYLES[1], "index": 1})
+	islands.append({"name": name, "center": Vector2.ZERO, "land": Rect2(-size, -size, size * 2.0, size * 2.0), "grid": grid, "style": STYLES[1], "index": 1, "streets": Streets.plain(grid)})
 
 
 ## The Anti-Matter Universe: a cracked red-black wasteland under the

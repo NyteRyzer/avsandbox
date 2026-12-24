@@ -2,6 +2,7 @@
 // the block, stains and gum.
 shader_type spatial;
 
+uniform bool street = false;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform sampler2D concrete : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 world_pos;
@@ -27,13 +28,14 @@ void fragment() {
 	vec2 p = world_pos.xz;
 	vec3 c = texture(concrete, p / 5.0).rgb * 0.62;
 	c = mix(c, vec3(dot(c, vec3(0.333))) * vec3(1.02, 1.0, 0.96), 0.5);
-	// Distance in from the block's edge (blocks fill 8..72 m of each 80 m).
-	vec2 q = 32.0 - abs((fract(p / 80.0) - 0.5) * 80.0);
-	float in_from_edge = min(q.x, q.y);
-	vec2 slab = floor(p / 2.0);
+	// Pavements carry the way in from their kerb and their own directions;
+	// paths and floors made of boxes just use the ground.
+	float in_from_edge = street ? UV.x : 1.0;
+	vec2 g = street ? UV2 : p;
+	vec2 slab = floor(g / 2.0);
 	c *= 0.9 + 0.16 * hash(slab);
-	vec2 j = abs(fract(p / 2.0) - 0.5) * 2.0;
-	float w = max(fwidth(p.x), fwidth(p.y));
+	vec2 j = abs(fract(g / 2.0) - 0.5) * 2.0;
+	float w = max(fwidth(g.x), fwidth(g.y));
 	float joint = smoothstep(0.985 - w, 0.985, max(j.x, j.y)) * (1.0 - smoothstep(0.15, 0.6, w));
 	c *= 1.0 - 0.45 * joint;
 	c *= 0.82 + 0.3 * noise(p * 0.35);

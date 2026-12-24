@@ -1,6 +1,8 @@
 extends Node
 ## Street and aerial views for checking the map:
 ##   godot --path . res://tools/map_views.tscn -- <output dir> [name,name]
+## Besides the names below: air0..air8 looks down on a city, walk0..walk8 stands
+## in one of its streets.
 const VIEWS := {
 	"state": [Vector3(-400, 5200, 6200), Vector3(-350, 0, 1300)],
 	"mountain": [Vector3(-2180, 60, -300), Vector3(-2900, 90, -480)],
@@ -45,10 +47,11 @@ func _ready() -> void:
 		if c is CanvasLayer:
 			c.visible = false
 	for n in (args[1].split(",") if args.size() > 1 else PackedStringArray(VIEWS.keys())):
-		w.player.global_position = VIEWS[n][0]
-		cam.global_position = VIEWS[n][0]
-		cam.global_position.y = maxf(cam.global_position.y, Terrain.height_at(cam.global_position.x, cam.global_position.z) + 9.0)
-		cam.look_at(VIEWS[n][1])
+		var view: Array = VIEWS[n] if VIEWS.has(n) else _city_view(w.city, n)
+		w.player.global_position = view[0]
+		cam.global_position = view[0]
+		cam.global_position.y = maxf(cam.global_position.y, Terrain.height_at(cam.global_position.x, cam.global_position.z) + (1.0 if n.begins_with("walk") else 9.0))
+		cam.look_at(view[1])
 		cam.make_current()
 		cam.near = clampf(cam.global_position.y * 0.01, 0.08, 20.0)
 		for i in 30:
@@ -60,3 +63,17 @@ func _ready() -> void:
 		get_viewport().get_texture().get_image().save_jpg(args[0].path_join("map_%s.jpg" % n), 0.9)
 		print("saved %s  draw calls %d  primitives %d" % [n, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
 	get_tree().quit()
+
+
+func _city_view(city: City, n: String) -> Array:
+	var st: Streets = city.islands[int(n.right(1))]["streets"]
+	if n.begins_with("air"):
+		return [Vector3(st.centre.x + 120, 620, st.centre.y + 780), Vector3(st.centre.x, 0, st.centre.y + 60)]
+	for j in range(9, 13):
+		for i in range(8, 13):
+			var e := st.v_edge(i, j)
+			if st.edges[e]["open"]:
+				var a := st.at(e, 60.0)
+				var b := st.at(e, 0.0)
+				return [Vector3(a[0].x + 2.0, 3.2, a[0].y), Vector3(b[0].x, 4.0, b[0].y)]
+	return VIEWS["corner"]

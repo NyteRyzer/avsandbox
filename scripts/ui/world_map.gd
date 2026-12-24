@@ -287,6 +287,13 @@ func _rect(r: Rect2, color: Color) -> void:
 	_map.draw_rect(Rect2(a, b - a), color)
 
 
+func _shape(pts: PackedVector2Array, color: Color) -> void:
+	var out := PackedVector2Array()
+	for p in pts:
+		out.append(_to_map(p.x, p.y))
+	_map.draw_colored_polygon(out, color)
+
+
 func _draw_map() -> void:
 	if world == null:
 		return
@@ -309,21 +316,23 @@ func _draw_map() -> void:
 		for isl in city.islands:
 			_rect(isl["land"], Color(0.2, 0.24, 0.2))
 	for isl in city.islands:
-		_rect((isl["grid"] as Rect2).grow(8.0), Color("#8d8f90"))
 		if city.kind == "metro":
-			for i in City.N:
-				for j in City.N:
-					_rect(city._block_rect(isl["center"], i, j), Color("#4b5057"))
+			var streets: Streets = isl["streets"]
+			_shape(streets.outline, Color("#8d8f90"))
+			for block in streets.pavements:
+				_shape(block, Color("#4b5057"))
+		else:
+			_rect((isl["grid"] as Rect2).grow(8.0), Color("#8d8f90"))
 	for e in city.extra_land:
 		if str(e["name"]) not in ["Lian Yu", "National City Beach"]:
 			_rect(e["rect"], Color("#6d6f6c"))
 	for g in city.parks:
-		_rect(g, Color("#5a7a42"))
+		_shape(g, Color("#5a7a42"))
 	# Building footprints, lighter the taller they are.
 	if px > 0.12:
 		for b in city.buildings:
 			var h: float = b["h"]
-			_rect(b["rect"], Color("#6a7077").lerp(Color("#c9d0d8"), clampf(h / 160.0, 0.0, 1.0)))
+			_shape(City.footprint(b), Color("#6a7077").lerp(Color("#c9d0d8"), clampf(h / 160.0, 0.0, 1.0)))
 	# Entrances, subways and street stops
 	for room in Interiors.placed:
 		if not Interiors.is_remote(room):
