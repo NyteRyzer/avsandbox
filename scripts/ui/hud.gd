@@ -834,6 +834,10 @@ func _draw_marker(cam: Camera3D, o: Array) -> void:
 		var kx := half.x / absf(dir.x) if absf(dir.x) > 0.001 else INF
 		var ky := half.y / absf(dir.y) if absf(dir.y) > 0.001 else INF
 		sp = center + dir * minf(kx, ky)
+	# Beside the minimap and objectives, not on top of their text.
+	var column := (minimap.get_parent() as Control).get_global_rect().grow(30.0)
+	if column.has_point(sp):
+		sp.x = column.position.x
 	var r := 11.0
 	var pts := PackedVector2Array([sp + Vector2(0, -r), sp + Vector2(r, 0), sp + Vector2(0, r), sp + Vector2(-r, 0)])
 	overlay.draw_colored_polygon(pts, Color(col, 0.85))
